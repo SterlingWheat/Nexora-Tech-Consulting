@@ -55,6 +55,12 @@ public class SecurityConfig {
                         // RF-44 (KAN-49): panel administrativo, solo para Administrador
                         .requestMatchers("/api/dashboard/**").hasRole("ADMINISTRADOR")
                         
+                        // HU1: Auditoría del sistema (Solo Administrador)
+                        .requestMatchers("/api/auditoria/**").hasRole("ADMINISTRADOR")
+
+                        // HU2: Visor de logs operativos (Solo personal de TI)
+                        .requestMatchers("/api/logs/**").hasRole("TI")
+                        
                         // Perfil
                         .requestMatchers("/api/perfil/me").authenticated()
                         

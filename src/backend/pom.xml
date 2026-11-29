@@ -54,6 +54,12 @@
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
 
+		<!-- Dependencia AOP/AspectJ para Aspectos de Auditoría (HU1 - Spring Boot 4) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-aspectj</artifactId>
+		</dependency>
+
 		<!-- Dependencias para JWT -->
 		<dependency>
 			<groupId>io.jsonwebtoken</groupId>

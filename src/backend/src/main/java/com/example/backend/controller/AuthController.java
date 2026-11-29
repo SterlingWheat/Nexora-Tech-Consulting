@@ -21,6 +21,7 @@ public class AuthController {
         this.authService = authService;
     }
 
+    // Este método es interceptado automáticamente por AuditoriaAspect para la HU1 (CA1)
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.iniciarSesion(request));
