@@ -58,6 +58,24 @@
             Reportes
           </RouterLink>
 
+          <!-- Enlace HU1: Auditoría (Solo Administrador) -->
+          <RouterLink
+            v-if="authStore.rol === 'ADMINISTRADOR'"
+            to="/auditoria"
+            class="nav-btn"
+          >
+            Auditoría
+          </RouterLink>
+
+          <!-- Enlace HU2: Logs Operativos (Solo Personal TI) -->
+          <RouterLink
+            v-if="authStore.rol === 'TI'"
+            to="/logs-ti"
+            class="nav-btn"
+          >
+            Logs TI
+          </RouterLink>
+
           <RouterLink to="/perfil" class="nav-btn">Mi perfil</RouterLink>
 
           <div class="nav-acciones">
@@ -185,6 +203,7 @@ body {
   justify-content: flex-end;
   gap: 4px;
   flex-wrap: nowrap;
+  overflow-x: auto; /* Permite deslizar si hay muchos enlaces en pantallas pequeñas */
 }
 
 .nav-btn {

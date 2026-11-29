@@ -149,6 +149,20 @@ const routes = [
     name: 'reportes',
     component: () => import('../views/ReportesView.vue'),
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] }
+  },
+  // HU1: Registro de Auditoría (solo para Administrador)
+  {
+    path: '/auditoria',
+    name: 'auditoria',
+    component: () => import('../views/AuditoriaView.vue'),
+    meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] }
+  },
+  // HU2: Visor de Logs Operativos (solo para personal TI)
+  {
+    path: '/logs-ti',
+    name: 'logs-ti',
+    component: () => import('../views/LogsTIView.vue'),
+    meta: { requiresAuth: true, roles: ['TI'] }
   }
 ]
 
