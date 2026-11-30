@@ -22,7 +22,7 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity // Permite usar @PreAuthorize en los controladores si se requiere mayor granularidad
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
@@ -58,6 +58,9 @@ public class SecurityConfig {
                         // HU1: Auditoría del sistema (Solo Administrador)
                         .requestMatchers("/api/auditoria/**").hasRole("ADMINISTRADOR")
 
+                        // HU2: Gestión de parámetros técnicos (TI y Administrador)
+                        .requestMatchers("/api/configuracion/**").hasAnyRole("TI", "ADMINISTRADOR")
+
                         // HU2: Visor de logs operativos (Solo personal de TI)
                         .requestMatchers("/api/logs/**").hasRole("TI")
                         
@@ -78,7 +81,7 @@ public class SecurityConfig {
                             .hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers("/api/tareas/**").denyAll()
                         
-                        // Gestión de Turnos (Solución Error 1 - Restricción de creación/modificación)
+                        // Gestión de Turnos 
                         .requestMatchers(HttpMethod.POST, "/api/turnos/**").hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers(HttpMethod.PUT, "/api/turnos/**").hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers(HttpMethod.DELETE, "/api/turnos/**").hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
@@ -89,11 +92,11 @@ public class SecurityConfig {
                             .hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers(HttpMethod.GET, "/api/turnos/**").authenticated()
                         
-                        // RF-23: calendario de disponibilidad, consulta propia de la gestión de turnos
+                        // RF-23: calendario de disponibilidad
                         .requestMatchers(HttpMethod.GET, "/api/disponibilidad/calendario")
                             .hasAnyRole("ADMINISTRADOR", "TI", "GESTOR_TAREAS")
 
-                        // Gestión de Voluntarios (Solución Error 1 - Restricción general por roles)
+                        // Gestión de Voluntarios
                         .requestMatchers(HttpMethod.POST, "/api/voluntarios/*/habilitar-acceso").hasAnyRole("ADMINISTRADOR", "TI")
                         .requestMatchers(HttpMethod.POST, "/api/voluntarios").hasAnyRole("ADMINISTRADOR", "TI", "GESTOR_TAREAS")
                         // KAN-26: solo Administrador/TI puede dar de baja o reactivar voluntarios
@@ -101,8 +104,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/voluntarios/*/desactivar").hasAnyRole("ADMINISTRADOR", "TI")
                         .requestMatchers("/api/voluntarios/**").authenticated()
 
-                        // RF-45/46/47 (KAN-56/58): reportes de voluntarios, tareas y turnos, y su
-                        // exportación a PDF/Excel, solo para Administrador
+                        // RF-45/46/47 (KAN-56/58): reportes de voluntarios, tareas y turnos
                         .requestMatchers("/api/reportes/**").hasRole("ADMINISTRADOR")
 
                         .anyRequest().authenticated())
@@ -128,19 +130,12 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.frontend-origin:http://localhost:5173}") String frontendOrigin) {
-        
+            @Value("${app.cors.allowed-origins:*}") List<String> allowedOrigins) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOriginPatterns(List.of(
-                frontendOrigin,
-                "http://localhost:*",
-                "http://127.0.0.1:*"
-        ));
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(List.of("Authorization"));
-        configuration.setAllowCredentials(true);
-        
+        configuration.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;

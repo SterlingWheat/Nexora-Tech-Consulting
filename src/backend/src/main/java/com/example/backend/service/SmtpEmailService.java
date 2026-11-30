@@ -1,7 +1,7 @@
 package com.example.backend.service;
 
-import com.example.backend.config.SmtpProperties;
 import com.example.backend.exception.SmtpEmailException;
+import com.example.backend.repository.ConfiguracionRepository;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.AddressException;
@@ -11,30 +11,78 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
 import org.springframework.mail.MailAuthenticationException;
-import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Properties;
 
 @Service
 public class SmtpEmailService {
 
     private static final Logger logger = LoggerFactory.getLogger(SmtpEmailService.class);
 
-    private final JavaMailSender mailSender;
-    private final SmtpProperties smtpProperties;
+    private final ConfiguracionRepository configuracionRepository;
 
-    public SmtpEmailService(JavaMailSender mailSender, SmtpProperties smtpProperties) {
-        this.mailSender = mailSender;
-        this.smtpProperties = smtpProperties;
+    public SmtpEmailService(ConfiguracionRepository configuracionRepository) {
+        this.configuracionRepository = configuracionRepository;
+    }
+
+    private String getConfigValue(String key, String defaultValue) {
+        return configuracionRepository.findByClave(key)
+                .map(c -> c.getValor())
+                .orElse(defaultValue);
+    }
+
+    /**
+     * HU2: Reconstrucción dinámica del MailSender para soportar recarga en caliente
+     * desde la base de datos sin necesidad de reiniciar el servidor.
+     */
+    private JavaMailSenderImpl buildMailSender() {
+        String host = getConfigValue("smtp.host", "");
+        String portStr = getConfigValue("smtp.port", "465");
+        String username = getConfigValue("smtp.username", "");
+        String password = getConfigValue("smtp.password", "");
+        boolean secure = Boolean.parseBoolean(getConfigValue("smtp.secure", "true"));
+
+        JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
+        mailSender.setHost(host);
+        try {
+            mailSender.setPort(Integer.parseInt(portStr));
+        } catch (NumberFormatException e) {
+            mailSender.setPort(465);
+        }
+        mailSender.setUsername(username);
+        mailSender.setPassword(password);
+        mailSender.setDefaultEncoding(StandardCharsets.UTF_8.name());
+
+        Properties mailProperties = mailSender.getJavaMailProperties();
+        mailProperties.put("mail.smtp.auth", "true");
+        mailProperties.put("mail.smtp.ssl.enable", Boolean.toString(secure));
+        mailProperties.put("mail.smtp.starttls.enable", Boolean.toString(!secure));
+        mailProperties.put("mail.smtp.starttls.required", Boolean.toString(!secure));
+        mailProperties.put("mail.smtp.connectiontimeout", "10000");
+        mailProperties.put("mail.smtp.timeout", "10000");
+        mailProperties.put("mail.smtp.writetimeout", "10000");
+
+        return mailSender;
+    }
+
+    private boolean isConfigured() {
+        String host = getConfigValue("smtp.host", "");
+        String username = getConfigValue("smtp.username", "");
+        String password = getConfigValue("smtp.password", "");
+        String from = getConfigValue("smtp.from", "");
+        
+        return !host.isBlank() && !username.isBlank() && !password.isBlank() && !from.isBlank();
     }
 
     public void sendEmail(String recipient, String subject, String html, String text) {
-        if (!smtpProperties.isConfigured()) {
-            logger.warn("SMTP delivery unavailable: configuration is incomplete");
+        if (!isConfigured()) {
+            logger.warn("SMTP delivery unavailable: configuration is incomplete in the database");
             throw new SmtpEmailException(SmtpEmailException.Reason.CONFIGURATION);
         }
 
@@ -43,15 +91,19 @@ public class SmtpEmailService {
             throw new IllegalArgumentException("El asunto y al menos un cuerpo del correo son obligatorios.");
         }
 
+        JavaMailSenderImpl mailSender = buildMailSender();
+        String from = getConfigValue("smtp.from", "no-reply@nexora-tech.com");
+
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(
                     message,
                     true,
                     StandardCharsets.UTF_8.name());
-            helper.setFrom(smtpProperties.getFrom());
+            helper.setFrom(from);
             helper.setTo(recipient);
             helper.setSubject(subject);
+            
             if (!isBlank(html) && !isBlank(text)) {
                 helper.setText(text, html);
             } else if (!isBlank(html)) {
@@ -59,7 +111,9 @@ public class SmtpEmailService {
             } else {
                 helper.setText(text, false);
             }
+            
             mailSender.send(message);
+            
         } catch (MailException exception) {
             SmtpEmailException.Reason reason = classify(exception);
             logger.warn("SMTP delivery failed: {}", reason);
