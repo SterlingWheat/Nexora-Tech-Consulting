@@ -56,7 +56,7 @@ class AsignacionTareaServiceImplTest {
 
         Voluntario voluntario = Voluntario.builder()
                 .idVoluntario(5)
-                .activo(true)
+                .estado(Voluntario.ESTADO_ACTIVO)
                 .nombre("Ana")
                 .apellido("Quispe")
                 .email("ana@example.com")
@@ -94,7 +94,7 @@ class AsignacionTareaServiceImplTest {
 
         Voluntario voluntarioInactivo = Voluntario.builder()
                 .idVoluntario(5)
-                .activo(false)
+                .estado(Voluntario.ESTADO_INACTIVO)
                 .nombre("Carlos")
                 .apellido("Perez")
                 .build();
@@ -106,7 +106,6 @@ class AsignacionTareaServiceImplTest {
             asignacionService.asignarVoluntarios(10, List.of(5), 1);
         });
 
-        // Verificamos palabras sin tilde para evitar errores de codificación
         assertTrue(ex.getMessage().contains("activo") && ex.getMessage().contains("no puede ser asignado"));
         verify(asignacionTareaRepository, never()).saveAll(any());
     }
@@ -119,6 +118,7 @@ class AsignacionTareaServiceImplTest {
         tarea.setTitulo("Limpieza de sala");
         Voluntario voluntario = Voluntario.builder()
                 .idVoluntario(5)
+                .estado(Voluntario.ESTADO_ACTIVO)
                 .nombre("Ana")
                 .apellido("Quispe")
                 .email("ana@example.com")
@@ -157,6 +157,7 @@ class AsignacionTareaServiceImplTest {
         tarea.setIdTarea(10);
         Voluntario voluntario = Voluntario.builder()
                 .idVoluntario(5)
+                .estado(Voluntario.ESTADO_ACTIVO)
                 .nombre("Ana")
                 .apellido("Quispe")
                 .email("ana@example.com")
@@ -179,7 +180,12 @@ class AsignacionTareaServiceImplTest {
     void responderAsignacionConfirmaSoloLaAsignacionDelVoluntario() {
         Tarea tarea = new Tarea();
         tarea.setIdTarea(10);
-        Voluntario voluntario = Voluntario.builder().idVoluntario(5).nombre("Ana").apellido("Quispe").build();
+        Voluntario voluntario = Voluntario.builder()
+                .idVoluntario(5)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .nombre("Ana")
+                .apellido("Quispe")
+                .build();
         AsignacionTarea asignacion = AsignacionTarea.builder()
                 .idAsignacion(101)
                 .tarea(tarea)
@@ -201,7 +207,12 @@ class AsignacionTareaServiceImplTest {
         Tarea tarea = new Tarea();
         tarea.setIdTarea(10);
         tarea.setEstado("Asignada");
-        Voluntario voluntario = Voluntario.builder().idVoluntario(5).nombre("Ana").apellido("Quispe").build();
+        Voluntario voluntario = Voluntario.builder()
+                .idVoluntario(5)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .nombre("Ana")
+                .apellido("Quispe")
+                .build();
         AsignacionTarea asignacion = AsignacionTarea.builder()
                 .idAsignacion(101)
                 .tarea(tarea)
@@ -227,7 +238,7 @@ class AsignacionTareaServiceImplTest {
         AsignacionTarea asignacion = AsignacionTarea.builder()
                 .idAsignacion(101)
                 .tarea(tarea)
-                .voluntario(Voluntario.builder().idVoluntario(5).build())
+                .voluntario(Voluntario.builder().idVoluntario(5).estado(Voluntario.ESTADO_ACTIVO).build())
                 .estadoRespuesta("Asignado")
                 .build();
         when(tareaRepository.findById(10)).thenReturn(Optional.of(tarea));
@@ -247,7 +258,7 @@ class AsignacionTareaServiceImplTest {
         AsignacionTarea asignacion = AsignacionTarea.builder()
                 .idAsignacion(101)
                 .tarea(tarea)
-                .voluntario(Voluntario.builder().idVoluntario(5).build())
+                .voluntario(Voluntario.builder().idVoluntario(5).estado(Voluntario.ESTADO_ACTIVO).build())
                 .estadoRespuesta("Confirmada")
                 .build();
         when(tareaRepository.findById(10)).thenReturn(Optional.of(tarea));
@@ -275,7 +286,6 @@ class AsignacionTareaServiceImplTest {
         verify(voluntarioRepository, never()).findById(any());
     }
 
-    // RF-38 (KAN-35) Criterio 1: la app móvil muestra las tareas del voluntario con fecha y detalle
     @Test
     void obtenerAsignacionesDelVoluntario_devuelveTituloDescripcionEstadoYFecha() {
         Tarea tarea = new Tarea();
@@ -301,7 +311,6 @@ class AsignacionTareaServiceImplTest {
         assertEquals(fecha, resultado.get(0).fechaAsignacion());
     }
 
-    // RF-38 (KAN-35) Criterio 1: se ordenan por fecha para que la agenda tenga sentido en la app móvil
     @Test
     void obtenerAsignacionesDelVoluntario_lasOrdenaPorFechaDeAsignacionAscendente() {
         Tarea tarea = new Tarea();

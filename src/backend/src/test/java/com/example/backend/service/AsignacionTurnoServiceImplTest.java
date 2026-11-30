@@ -41,7 +41,6 @@ import static org.mockito.Mockito.when;
 class AsignacionTurnoServiceImplTest {
 
     private static final ZoneId ZONA = ZoneId.of("America/La_Paz");
-    // "Ahora" fijo: 2026-10-23 10:00 hora de La Paz
     private static final Clock RELOJ = Clock.fixed(Instant.parse("2026-10-23T14:00:00Z"), ZONA);
 
     @Mock
@@ -184,7 +183,7 @@ class AsignacionTurnoServiceImplTest {
                 .nombre("Ana")
                 .apellido("Paz")
                 .email("ana@example.com")
-                .activo(false)
+                .estado(Voluntario.ESTADO_INACTIVO)
                 .build();
 
         when(turnoRepository.findByIdForUpdate(7)).thenReturn(Optional.of(turnoActivo()));
@@ -267,9 +266,9 @@ class AsignacionTurnoServiceImplTest {
 
         when(turnoRepository.findByIdForUpdate(7)).thenReturn(Optional.of(turnoIniciado));
 
-        BusinessValidationException ex = assertThrows(BusinessValidationException.class, 
+        BusinessValidationException ex = assertThrows(BusinessValidationException.class,
                 () -> service.cancelarAsignacion(7, 100L));
-        
+
         assertEquals("No se puede cancelar la asignación porque el turno ya ha iniciado.", ex.getMessage());
         verify(asignacionRepository, never()).cancelByIdAndTurno(any(), any());
     }
@@ -337,7 +336,7 @@ class AsignacionTurnoServiceImplTest {
                 .nombre("Ana")
                 .apellido("Paz")
                 .email("ana@example.com")
-                .activo(true)
+                .estado(Voluntario.ESTADO_ACTIVO)
                 .build();
     }
 }

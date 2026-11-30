@@ -19,8 +19,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// RF-47 (KAN-58), criterio 2: el .xlsx generado debe abrir con Apache POI y sus columnas
-// deben quedar tipadas (texto, numérico, booleano y fecha), no todo como texto.
 class ExcelExportServiceImplTest {
 
     private final ExcelExportServiceImpl exportador = new ExcelExportServiceImpl();
@@ -30,8 +28,8 @@ class ExcelExportServiceImplTest {
         ReporteTablaDTO reporte = new ReporteTablaDTO(
                 "Reporte de voluntarios",
                 Map.of(),
-                List.of("Nombre", "Activo", "Cupos", "Fecha de registro"),
-                List.of(List.of("Ana Pérez", true, 5, LocalDate.of(2026, 1, 15)))
+                List.of("Nombre", "Estado", "Copia CI", "Cupos", "Fecha de ingreso"),
+                List.of(List.of("Ana Pérez", "ACTIVO", true, 5, LocalDate.of(2026, 1, 15)))
         );
 
         byte[] contenido = exportador.exportar(reporte);
@@ -42,16 +40,20 @@ class ExcelExportServiceImplTest {
 
             Row filaEncabezado = hoja.getRow(0);
             assertEquals("Nombre", filaEncabezado.getCell(0).getStringCellValue());
-            assertEquals("Activo", filaEncabezado.getCell(1).getStringCellValue());
+            assertEquals("Estado", filaEncabezado.getCell(1).getStringCellValue());
 
             Row filaDatos = hoja.getRow(1);
             Cell celdaTexto = filaDatos.getCell(0);
-            Cell celdaBooleana = filaDatos.getCell(1);
-            Cell celdaNumerica = filaDatos.getCell(2);
-            Cell celdaFecha = filaDatos.getCell(3);
+            Cell celdaEstado = filaDatos.getCell(1);
+            Cell celdaBooleana = filaDatos.getCell(2);
+            Cell celdaNumerica = filaDatos.getCell(3);
+            Cell celdaFecha = filaDatos.getCell(4);
 
             assertEquals(CellType.STRING, celdaTexto.getCellType());
             assertEquals("Ana Pérez", celdaTexto.getStringCellValue());
+
+            assertEquals(CellType.STRING, celdaEstado.getCellType());
+            assertEquals("ACTIVO", celdaEstado.getStringCellValue());
 
             assertEquals(CellType.BOOLEAN, celdaBooleana.getCellType());
             assertTrue(celdaBooleana.getBooleanCellValue());

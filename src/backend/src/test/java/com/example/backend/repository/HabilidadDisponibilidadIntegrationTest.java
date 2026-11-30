@@ -22,14 +22,6 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * RF-23 (KAN-30): pruebas de integración contra la base de datos real configurada en .env
- * (sin mocks). Verifica que el mapeo JPA de Habilidad/Voluntario (catálogo agregado en
- * KAN 39-40) y la consulta derivada findByVoluntarioHabilidadesId generan SQL válido contra
- * Postgres, y que la expansión del calendario funciona con datos realmente persistidos. Cada
- * prueba corre en una transacción que se revierte al finalizar, así que no deja datos en la
- * base real.
- */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class HabilidadDisponibilidadIntegrationTest {
@@ -52,10 +44,17 @@ class HabilidadDisponibilidadIntegrationTest {
 
     private Voluntario nuevoVoluntario(String sufijo) {
         return entityManager.persistFlushFind(Voluntario.builder()
-                .nombre("IT").apellido("Voluntario")
+                .nombre("IT")
+                .apellido("Voluntario")
                 .documento("IT-DOC-" + sufijo)
                 .email("it-" + sufijo + "@example.test")
-                .activo(true)
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería de Sistemas")
+                .fechaIngreso(LocalDate.of(2026, 1, 15))
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
                 .build());
     }
 
@@ -84,7 +83,6 @@ class HabilidadDisponibilidadIntegrationTest {
         assertEquals(cocina.getId(), recargado.getHabilidades().iterator().next().getId());
     }
 
-    // RF-23 Criterio 2: consulta derivada que recorre voluntario -> habilidades (ManyToMany) -> disponibilidad
     @Test
     void disponibilidadRepository_findByVoluntarioHabilidadesId_soloDevuelveFranjasDeEsaHabilidad() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
@@ -109,7 +107,6 @@ class HabilidadDisponibilidadIntegrationTest {
         assertEquals(conHabilidad.getIdVoluntario(), resultado.get(0).getVoluntario().getIdVoluntario());
     }
 
-    // RF-23 Criterio 1: la lógica de expansión semana->fecha funciona con datos reales de Postgres
     @Test
     void obtenerCalendario_contraLaBdReal_expandeLaFranjaSemanalEnLaFechaCorrecta() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
@@ -119,7 +116,6 @@ class HabilidadDisponibilidadIntegrationTest {
         entityManager.flush();
         entityManager.clear();
 
-        // 2026-11-23 es lunes
         var resultado = disponibilidadService.obtenerCalendario(
                 LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29), voluntario.getIdVoluntario(), null);
 
@@ -132,9 +128,18 @@ class HabilidadDisponibilidadIntegrationTest {
     void obtenerCalendario_voluntarioInactivo_noApareceEnElCalendarioGeneral() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
         Voluntario inactivo = entityManager.persistFlushFind(Voluntario.builder()
-                .nombre("IT").apellido("Inactivo")
-                .documento("IT-DOC-" + sufijo).email("it-" + sufijo + "@example.test")
-                .activo(false).build());
+                .nombre("IT")
+                .apellido("Inactivo")
+                .documento("IT-DOC-" + sufijo)
+                .email("it-" + sufijo + "@example.test")
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería de Sistemas")
+                .fechaIngreso(LocalDate.of(2026, 1, 15))
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(Voluntario.ESTADO_INACTIVO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .build());
         disponibilidadRepository.save(Disponibilidad.builder().voluntario(inactivo)
                 .diaSemana(DiaSemana.MARTES).horaInicio(LocalTime.of(9, 0)).horaFin(LocalTime.of(10, 0)).build());
         entityManager.flush();
@@ -143,7 +148,6 @@ class HabilidadDisponibilidadIntegrationTest {
         var resultado = disponibilidadService.obtenerCalendario(
                 LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29), inactivo.getIdVoluntario(), null);
 
-        // El propio filtro por idVoluntario no excluye inactivos a nivel de query, pero el servicio sí los filtra
         assertTrue(resultado.isEmpty());
     }
 }

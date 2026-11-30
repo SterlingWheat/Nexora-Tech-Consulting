@@ -2,11 +2,17 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { reporteService, TIPOS_REPORTE } from '../services/reporteService'
 
 const respuesta = (ok, cuerpo, texto = cuerpo ? JSON.stringify(cuerpo) : '') => ({
-  ok, json: async () => cuerpo, text: async () => texto
+  ok,
+  status: ok ? 200 : 400,
+  json: async () => cuerpo,
+  text: async () => texto
 })
 
 const respuestaBlob = (ok, blob, texto = '', status = ok ? 200 : 400) => ({
-  ok, status, blob: async () => blob, text: async () => texto
+  ok,
+  status,
+  blob: async () => blob,
+  text: async () => texto
 })
 
 afterEach(() => {
@@ -14,18 +20,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-// RF-45/46/47 (KAN-56/58)
 describe('reporteService', () => {
   it('expone los tres tipos de reporte del dominio', () => {
-    expect(TIPOS_REPORTE.map(r => r.valor)).toEqual(['voluntarios', 'tareas', 'turnos'])
+    expect(TIPOS_REPORTE.map((r) => r.valor)).toEqual(['voluntarios', 'tareas', 'turnos'])
   })
 
-  it('obtenerReporte envía GET al tipo de reporte indicado y devuelve el JSON', async () => {
+  it('obtenerReporte envía GET al tipo de reporte indicado y devuelve el JSON con estados y documentación', async () => {
     const reporteFalso = {
       titulo: 'Reporte de voluntarios',
-      resumen: { Total: '2', Activos: '1' },
-      encabezados: ['Nombre', 'Activo'],
-      filas: [['Ana', true]]
+      resumen: { Total: '2', Activos: '1', Inactivos: '0', Finalizados: '1' },
+      encabezados: ['Nombre', 'Estado', 'Copia CI', 'Acta compromiso'],
+      filas: [['Ana', 'ACTIVO', true, false]]
     }
     const fetchMock = vi.fn().mockResolvedValue(respuesta(true, reporteFalso))
     vi.stubGlobal('fetch', fetchMock)
@@ -34,13 +39,18 @@ describe('reporteService', () => {
 
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/reportes\/voluntarios$/)
     expect(reporte).toEqual(reporteFalso)
+    expect(reporte.filas[0][1]).toBe('ACTIVO')
   })
 
   it('propaga el error cuando el backend responde con un tipo de reporte inválido', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(false, null, 'Tipo de reporte no soportado: inexistente')))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(respuesta(false, null, 'Tipo de reporte no soportado: inexistente'))
+    )
 
-    await expect(reporteService.obtenerReporte('inexistente'))
-      .rejects.toThrow('Tipo de reporte no soportado: inexistente')
+    await expect(reporteService.obtenerReporte('inexistente')).rejects.toThrow(
+      'Tipo de reporte no soportado: inexistente'
+    )
   })
 
   describe('exportarPdf', () => {

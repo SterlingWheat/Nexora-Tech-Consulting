@@ -17,14 +17,6 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * RF-30 (KAN-53): prueba de integración contra la base de datos real configurada en .env
- * (sin mocks) para la consulta derivada TurnoRepository.buscarTurnosPorRango, que es una
- * consulta SQL nativa con joins y parámetros opcionales (actividad, voluntario). Verifica que
- * el SQL es válido para Postgres y que el filtrado por rango de fechas, actividad y voluntario
- * asignado funciona con filas reales. Cada prueba corre en una transacción que se revierte al
- * finalizar.
- */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class TurnoCalendarioIntegrationTest {
@@ -38,9 +30,18 @@ class TurnoCalendarioIntegrationTest {
 
     private Voluntario nuevoVoluntario(String sufijo) {
         return entityManager.persistFlushFind(Voluntario.builder()
-                .nombre("IT").apellido("Turno")
-                .documento("IT-TUR-" + sufijo).email("it-turno-" + sufijo + "@example.test")
-                .activo(true).build());
+                .nombre("IT")
+                .apellido("Turno")
+                .documento("IT-TUR-" + sufijo)
+                .email("it-turno-" + sufijo + "@example.test")
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería de Sistemas")
+                .fechaIngreso(LocalDate.of(2026, 1, 15))
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .build());
     }
 
     private Turno nuevoTurno(String actividad, LocalDate fecha) {
@@ -55,7 +56,6 @@ class TurnoCalendarioIntegrationTest {
                 turno.getIdTurno(), voluntario.getIdVoluntario(), EstadosAsignacion.PENDIENTE);
     }
 
-    // RF-30 Criterio 1: trae solo los turnos dentro del rango
     @Test
     void buscarTurnosPorRango_contraLaBdReal_filtraPorFecha() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
@@ -70,7 +70,6 @@ class TurnoCalendarioIntegrationTest {
         assertTrue(resultado.stream().noneMatch(t -> t.getActividad().equals("Fuera-" + sufijo)));
     }
 
-    // RF-30 Criterio 2: el filtro de actividad usa LIKE sobre datos reales
     @Test
     void buscarTurnosPorRango_contraLaBdReal_filtraPorActividad() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
@@ -85,7 +84,6 @@ class TurnoCalendarioIntegrationTest {
         assertTrue(resultado.get(0).getActividad().toLowerCase().contains("alimentos"));
     }
 
-    // RF-30 Criterio 1/2: el filtro por voluntario recorre el join con asignacion_turno sin duplicar filas
     @Test
     void buscarTurnosPorRango_contraLaBdReal_filtraPorVoluntarioSinDuplicar() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);

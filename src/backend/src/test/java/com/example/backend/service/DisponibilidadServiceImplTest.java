@@ -51,7 +51,6 @@ class DisponibilidadServiceImplTest {
         when(disponibilidadRepository.saveAll(any())).thenAnswer(i -> i.getArgument(0));
     }
 
-    // Criterio 1
     @Test
     void reemplazar_conFranjasValidas_reemplazaYAsociaAlVoluntario() {
         voluntarioExiste();
@@ -69,7 +68,6 @@ class DisponibilidadServiceImplTest {
         orden.verify(disponibilidadRepository).saveAll(any());
     }
 
-    // Criterio 2
     @Test
     void reemplazar_horaFinAnteriorAInicio_seRechazaSinTocarLaBD() {
         voluntarioExiste();
@@ -82,7 +80,6 @@ class DisponibilidadServiceImplTest {
         verify(disponibilidadRepository, never()).saveAll(any());
     }
 
-    // Criterio 2 (borde)
     @Test
     void reemplazar_horaFinIgualAInicio_seRechaza() {
         voluntarioExiste();
@@ -91,7 +88,6 @@ class DisponibilidadServiceImplTest {
                 franja(DiaSemana.LUNES, "08:00", "08:00"))));
     }
 
-    // Criterio 3
     @Test
     void reemplazar_franjasSuperpuestasDelMismoDia_seUnificanYAvisa() {
         voluntarioExiste();
@@ -183,15 +179,14 @@ class DisponibilidadServiceImplTest {
         assertThrows(ResourceNotFoundException.class, () -> service.obtenerDisponibilidad(9));
     }
 
-    // RF-23 Criterio 1
     @Test
     void calendario_expandeLaFranjaSemanalEnCadaFechaDelRangoQueCaeEnEseDia() {
-        Voluntario ana = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Pérez").activo(true).build();
+        Voluntario ana = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Pérez")
+                .estado(Voluntario.ESTADO_ACTIVO).build();
         Disponibilidad lunes = Disponibilidad.builder().voluntario(ana).diaSemana(DiaSemana.LUNES)
                 .horaInicio(LocalTime.of(8, 0)).horaFin(LocalTime.of(12, 0)).build();
         when(disponibilidadRepository.findAll()).thenReturn(List.of(lunes));
 
-        // 2026-11-23 es lunes; 2026-11-30 también lo es, y cae fuera del rango
         var resultado = service.obtenerCalendario(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29), null, null);
 
         assertEquals(1, resultado.size());
@@ -199,10 +194,10 @@ class DisponibilidadServiceImplTest {
         assertEquals(1, resultado.get(0).idVoluntario());
     }
 
-    // RF-23 Criterio 2
     @Test
     void calendario_conIdVoluntario_filtraPorEseVoluntario() {
-        Voluntario ana = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Pérez").activo(true).build();
+        Voluntario ana = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Pérez")
+                .estado(Voluntario.ESTADO_ACTIVO).build();
         voluntarioExiste();
         Disponibilidad lunes = Disponibilidad.builder().voluntario(ana).diaSemana(DiaSemana.LUNES)
                 .horaInicio(LocalTime.of(8, 0)).horaFin(LocalTime.of(12, 0)).build();
@@ -214,7 +209,6 @@ class DisponibilidadServiceImplTest {
         verify(disponibilidadRepository, never()).findAll();
     }
 
-    // RF-23 Criterio 2
     @Test
     void calendario_conIdHabilidad_usaLaConsultaPorHabilidad() {
         when(disponibilidadRepository.findByVoluntarioHabilidadesId(3L)).thenReturn(List.of());
@@ -227,7 +221,8 @@ class DisponibilidadServiceImplTest {
 
     @Test
     void calendario_excluyeFranjasDeVoluntariosInactivos() {
-        Voluntario inactivo = Voluntario.builder().idVoluntario(2).nombre("Ben").apellido("Diaz").activo(false).build();
+        Voluntario inactivo = Voluntario.builder().idVoluntario(2).nombre("Ben").apellido("Diaz")
+                .estado(Voluntario.ESTADO_INACTIVO).build();
         Disponibilidad lunes = Disponibilidad.builder().voluntario(inactivo).diaSemana(DiaSemana.LUNES)
                 .horaInicio(LocalTime.of(8, 0)).horaFin(LocalTime.of(12, 0)).build();
         when(disponibilidadRepository.findAll()).thenReturn(List.of(lunes));

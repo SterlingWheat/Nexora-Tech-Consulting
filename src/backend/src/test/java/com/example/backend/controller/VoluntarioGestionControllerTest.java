@@ -1,6 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.dto.HistorialUnificadoResponseDTO;
+import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.GlobalExceptionHandler;
 import com.example.backend.exception.ResourceNotFoundException;
@@ -36,7 +37,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class VoluntarioGestionControllerTest {
 
     private static final String VALIDO = """
-            {"nombre":"Ana","apellido":"Quispe","documento":"1234567","email":"ana@correo.com","telefono":"70012345", "habilidadesIds":[1, 2]}
+            {
+              "nombre":"Ana",
+              "apellido":"Quispe",
+              "documento":"1234567",
+              "email":"ana@correo.com",
+              "telefono":"70012345",
+              "institucion":"UCB",
+              "carrera":"Ingeniería de Sistemas",
+              "fechaIngreso":"2026-03-01",
+              "tipoVinculacion":"VOLUNTARIO",
+              "habilidadesIds":[1, 2]
+            }
             """;
 
     @Mock
@@ -51,9 +63,22 @@ class VoluntarioGestionControllerTest {
     }
 
     private Voluntario guardado() {
-        return Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe").documento("1234567")
-                .email("ana@correo.com").telefono("70012345").activo(true)
-                .fechaCreacion(LocalDateTime.now()).build();
+        return Voluntario.builder()
+                .idVoluntario(1)
+                .nombre("Ana")
+                .apellido("Quispe")
+                .documento("1234567")
+                .email("ana@correo.com")
+                .telefono("70012345")
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería de Sistemas")
+                .fechaIngreso(LocalDate.of(2026, 3, 1))
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .fechaCreacion(LocalDateTime.now())
+                .build();
     }
 
     @Test
@@ -63,7 +88,14 @@ class VoluntarioGestionControllerTest {
         mvc.perform(post("/api/voluntarios").contentType(MediaType.APPLICATION_JSON).content(VALIDO))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.idVoluntario").value(1))
-                .andExpect(jsonPath("$.activo").value(true));
+                .andExpect(jsonPath("$.estado").value("ACTIVO"))
+                .andExpect(jsonPath("$.activo").value(true))
+                .andExpect(jsonPath("$.institucion").value("UCB"))
+                .andExpect(jsonPath("$.carrera").value("Ingeniería de Sistemas"))
+                .andExpect(jsonPath("$.fechaIngreso").value("2026-03-01"))
+                .andExpect(jsonPath("$.tipoVinculacion").value("VOLUNTARIO"))
+                .andExpect(jsonPath("$.copiaCarnetEntregada").value(false))
+                .andExpect(jsonPath("$.actaCompromisoFirmada").value(false));
     }
 
     @Test
@@ -77,7 +109,7 @@ class VoluntarioGestionControllerTest {
     }
 
     @Test
-    void post_camposObligatoriosVacios_devuelve400ConMensajes() throws Exception {
+    void post_camposObligatoriosFaltantes_devuelve400ConMensajes() throws Exception {
         String invalido = "{\"nombre\":\"\",\"apellido\":\"\",\"documento\":\"\",\"email\":\"\"}";
 
         mvc.perform(post("/api/voluntarios").contentType(MediaType.APPLICATION_JSON).content(invalido))
@@ -130,13 +162,17 @@ class VoluntarioGestionControllerTest {
     @Test
     void put_valido_devuelve200ConFechaModificacion() throws Exception {
         Voluntario actualizado = guardado();
+        actualizado.setCopiaCarnetEntregada(true);
+        actualizado.setActaCompromisoFirmada(true);
         actualizado.setFechaModificacion(LocalDateTime.now());
 
         when(service.actualizarVoluntario(eq(1), any(), any())).thenReturn(actualizado);
 
         mvc.perform(put("/api/voluntarios/1").contentType(MediaType.APPLICATION_JSON).content(VALIDO))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fechaModificacion").exists());
+                .andExpect(jsonPath("$.fechaModificacion").exists())
+                .andExpect(jsonPath("$.copiaCarnetEntregada").value(true))
+                .andExpect(jsonPath("$.actaCompromisoFirmada").value(true));
     }
 
     @Test
@@ -174,36 +210,60 @@ class VoluntarioGestionControllerTest {
     }
 
     @Test
-    void put_desactivar_devuelve200ConVoluntarioInactivo() throws Exception {
+    void patch_estado_aInactivo_devuelve200ConVoluntarioInactivo() throws Exception {
         Voluntario inactivo = guardado();
-        inactivo.setActivo(false);
-        when(service.cambiarEstado(1, false)).thenReturn(inactivo);
+        inactivo.setEstado(Voluntario.ESTADO_INACTIVO);
+        when(service.cambiarEstado(1, "INACTIVO", null)).thenReturn(inactivo);
 
-        mvc.perform(put("/api/voluntarios/1/desactivar"))
+        mvc.perform(patch("/api/voluntarios/1/estado")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"INACTIVO\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idVoluntario").value(1))
+                .andExpect(jsonPath("$.estado").value("INACTIVO"))
                 .andExpect(jsonPath("$.activo").value(false));
 
-        verify(service).cambiarEstado(1, false);
+        verify(service).cambiarEstado(1, "INACTIVO", null);
     }
 
     @Test
-    void put_activar_devuelve200ConVoluntarioActivo() throws Exception {
-        when(service.cambiarEstado(1, true)).thenReturn(guardado());
+    void patch_estado_aFinalizadoConFechaConclusion_devuelve200() throws Exception {
+        Voluntario finalizado = guardado();
+        finalizado.setEstado(Voluntario.ESTADO_FINALIZADO);
+        finalizado.setFechaConclusion(LocalDate.of(2026, 11, 30));
+        when(service.cambiarEstado(1, "FINALIZADO", LocalDate.of(2026, 11, 30))).thenReturn(finalizado);
 
-        mvc.perform(put("/api/voluntarios/1/activar"))
+        mvc.perform(patch("/api/voluntarios/1/estado")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"FINALIZADO\",\"fechaConclusion\":\"2026-11-30\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.activo").value(true));
+                .andExpect(jsonPath("$.estado").value("FINALIZADO"))
+                .andExpect(jsonPath("$.fechaConclusion").value("2026-11-30"));
 
-        verify(service).cambiarEstado(1, true);
+        verify(service).cambiarEstado(1, "FINALIZADO", LocalDate.of(2026, 11, 30));
     }
 
     @Test
-    void put_desactivar_inexistente_devuelve404() throws Exception {
-        when(service.cambiarEstado(99, false))
+    void patch_estado_aFinalizadoSinFechaConclusion_devuelve400() throws Exception {
+        when(service.cambiarEstado(1, "FINALIZADO", null))
+                .thenThrow(new BusinessValidationException("Debes ingresar la fecha de salida/conclusión para finalizar el voluntariado."));
+
+        mvc.perform(patch("/api/voluntarios/1/estado")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"FINALIZADO\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("fecha de salida/conclusión")));
+    }
+
+    @Test
+    void patch_estado_inexistente_devuelve404() throws Exception {
+        when(service.cambiarEstado(99, "INACTIVO", null))
                 .thenThrow(new ResourceNotFoundException("Voluntario no encontrado con ID: 99"));
 
-        mvc.perform(put("/api/voluntarios/99/desactivar")).andExpect(status().isNotFound());
+        mvc.perform(patch("/api/voluntarios/99/estado")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"INACTIVO\"}"))
+                .andExpect(status().isNotFound());
     }
 
     @Test
@@ -219,19 +279,19 @@ class VoluntarioGestionControllerTest {
     }
 
     @Test
-    void getFiltrar_conEstadoDisponibilidadYHabilidad_propagaAmbosFiltros() throws Exception {
+    void getFiltrar_conEstadoDisponibilidadYHabilidad_propagaTodosLosFiltros() throws Exception {
         Pageable pageable = PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("nombre").ascending());
-        when(service.buscarVoluntarios(isNull(), eq(true), eq(DiaSemana.LUNES), eq(1L), eq(pageable)))
+        when(service.buscarVoluntarios(isNull(), eq("ACTIVO"), eq(DiaSemana.LUNES), eq(1L), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
         mvc.perform(get("/api/voluntarios/filtrar")
-                        .param("activo", "true")
+                        .param("estado", "ACTIVO")
                         .param("diaSemana", "LUNES")
                         .param("habilidadId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty());
 
-        verify(service).buscarVoluntarios(null, true, DiaSemana.LUNES, 1L, pageable);
+        verify(service).buscarVoluntarios(null, "ACTIVO", DiaSemana.LUNES, 1L, pageable);
     }
 
     @Test
@@ -275,7 +335,7 @@ class VoluntarioGestionControllerTest {
                 .fecha(LocalDate.now())
                 .estado("COMPLETADA")
                 .build();
-                
+
         when(service.obtenerHistorialUnificado(eq(1), isNull(), isNull())).thenReturn(List.of(dto));
 
         mvc.perform(get("/api/voluntarios/1/historial"))

@@ -22,8 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.when;
 
-// RF-45/46 (KAN-56): valida que cada reporte arme el resumen y la tabla de detalle con
-// el contenido y los tipos correctos a partir de lo que ya exponen los servicios de dominio.
 @ExtendWith(MockitoExtension.class)
 class ReporteServiceImplTest {
 
@@ -38,17 +36,40 @@ class ReporteServiceImplTest {
     private ReporteServiceImpl reporteService;
 
     @Test
-    void reporteVoluntarios_resumenYFilasReflejanActivosEInactivos() {
+    void reporteVoluntarios_resumenYFilasReflejanEstadosDocumentacionYFechas() {
         Voluntario ana = Voluntario.builder()
-                .nombre("Ana").apellido("Zambrano").documento("111").email("ana@test.com")
-                .telefono("70000000").carreraProfesion("Ingeniería")
-                .activo(true).fechaCreacion(LocalDateTime.of(2026, 1, 10, 9, 0))
+                .nombre("Ana")
+                .apellido("Zambrano")
+                .documento("111")
+                .email("ana@test.com")
+                .telefono("70000000")
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería")
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .copiaCarnetEntregada(true)
+                .actaCompromisoFirmada(true)
+                .fechaIngreso(LocalDate.of(2026, 1, 10))
+                .fechaCreacion(LocalDateTime.of(2026, 1, 10, 9, 0))
                 .build();
+
         Voluntario beto = Voluntario.builder()
-                .nombre("Beto").apellido("Alvarez").documento("222").email("beto@test.com")
-                .telefono("71111111").carreraProfesion(null)
-                .activo(false).fechaCreacion(LocalDateTime.of(2026, 2, 1, 10, 0))
+                .nombre("Beto")
+                .apellido("Alvarez")
+                .documento("222")
+                .email("beto@test.com")
+                .telefono("71111111")
+                .institucion("UMSA")
+                .carreraProfesion(null)
+                .tipoVinculacion(Voluntario.VINCULACION_PASANTE)
+                .estado(Voluntario.ESTADO_FINALIZADO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .fechaIngreso(LocalDate.of(2026, 2, 1))
+                .fechaConclusion(LocalDate.of(2026, 7, 15))
+                .fechaCreacion(LocalDateTime.of(2026, 2, 1, 10, 0))
                 .build();
+
         when(voluntarioService.listarVoluntarios()).thenReturn(List.of(ana, beto));
 
         ReporteTablaDTO reporte = reporteService.reporteVoluntarios();
@@ -56,15 +77,29 @@ class ReporteServiceImplTest {
         assertEquals("Reporte de voluntarios", reporte.titulo());
         assertEquals("2", reporte.resumen().get("Total"));
         assertEquals("1", reporte.resumen().get("Activos"));
-        assertEquals("1", reporte.resumen().get("Inactivos"));
-        assertEquals(8, reporte.encabezados().size());
+        assertEquals("0", reporte.resumen().get("Inactivos"));
+        assertEquals("1", reporte.resumen().get("Finalizados"));
+        assertEquals(13, reporte.encabezados().size());
         assertEquals(2, reporte.filas().size());
+
         // Alvarez antes que Zambrano
         assertEquals("Alvarez", reporte.filas().get(0).get(1));
-        assertEquals(false, reporte.filas().get(0).get(6));
-        assertEquals(LocalDate.of(2026, 2, 1), reporte.filas().get(0).get(7));
+        assertEquals("UMSA", reporte.filas().get(0).get(5));
+        assertEquals(Voluntario.VINCULACION_PASANTE, reporte.filas().get(0).get(7));
+        assertEquals(Voluntario.ESTADO_FINALIZADO, reporte.filas().get(0).get(8));
+        assertEquals(false, reporte.filas().get(0).get(9));
+        assertEquals(false, reporte.filas().get(0).get(10));
+        assertEquals(LocalDate.of(2026, 2, 1), reporte.filas().get(0).get(11));
+        assertEquals(LocalDate.of(2026, 7, 15), reporte.filas().get(0).get(12));
+
         assertEquals("Zambrano", reporte.filas().get(1).get(1));
-        assertEquals(true, reporte.filas().get(1).get(6));
+        assertEquals("UCB", reporte.filas().get(1).get(5));
+        assertEquals(Voluntario.VINCULACION_VOLUNTARIO, reporte.filas().get(1).get(7));
+        assertEquals(Voluntario.ESTADO_ACTIVO, reporte.filas().get(1).get(8));
+        assertEquals(true, reporte.filas().get(1).get(9));
+        assertEquals(true, reporte.filas().get(1).get(10));
+        assertEquals(LocalDate.of(2026, 1, 10), reporte.filas().get(1).get(11));
+        assertEquals("", reporte.filas().get(1).get(12));
     }
 
     @Test
@@ -88,7 +123,7 @@ class ReporteServiceImplTest {
         assertEquals("1", reporte.resumen().get("Pendiente"));
 
         List<Object> fila = reporte.filas().get(0);
-        assertEquals("Planificar evento", fila.get(0)); // más reciente primero
+        assertEquals("Planificar evento", fila.get(0));
         assertEquals("Logística", fila.get(1));
         assertEquals("Pendiente", fila.get(2));
         assertEquals(0, fila.get(3));

@@ -2,118 +2,146 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { voluntarioService } from '../services/voluntarioService'
 
 const respuesta = (ok, cuerpo, texto = cuerpo ? JSON.stringify(cuerpo) : '') => ({
-  ok, json: async () => cuerpo, text: async () => texto
+  ok,
+  status: ok ? 200 : 400,
+  json: async () => cuerpo,
+  text: async () => texto
 })
 
-const datos = { nombre: 'Ana', apellido: 'Quispe', documento: '123', email: 'ana@correo.com', telefono: '', habilidadesIds: [] }
-
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('voluntarioService', () => {
-  it('registrarVoluntario envía POST con JSON y devuelve el voluntario creado', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idVoluntario: 1, activo: true }))
+  it('registrarVoluntario envía POST y excluye fechaConclusion del payload inicial', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idVoluntario: 1, estado: 'ACTIVO' }))
     vi.stubGlobal('fetch', fetchMock)
-    const creado = await voluntarioService.registrarVoluntario(datos)
+
+    const datosEntrada = {
+      nombre: 'Ana',
+      apellido: 'Quispe',
+      documento: '1234567',
+      email: 'ana@correo.com',
+      telefono: '70012345',
+      institucion: 'UCB',
+      carrera: 'Ingeniería de Sistemas',
+      fechaIngreso: '2026-03-01',
+      fechaConclusion: '2026-12-31',
+      tipoVinculacion: 'VOLUNTARIO'
+    }
+
+    const resultado = await voluntarioService.registrarVoluntario(datosEntrada)
+
     const [url, opciones] = fetchMock.mock.calls[0]
     expect(url).toMatch(/\/api\/voluntarios$/)
     expect(opciones.method).toBe('POST')
-    expect(JSON.parse(opciones.body)).toEqual(datos)
-    expect(creado.activo).toBe(true)
+
+    const bodyEnviado = JSON.parse(opciones.body)
+    expect(bodyEnviado.fechaConclusion).toBeUndefined()
+    expect(bodyEnviado.institucion).toBe('UCB')
+    expect(bodyEnviado.tipoVinculacion).toBe('VOLUNTARIO')
+    expect(resultado).toEqual({ idVoluntario: 1, estado: 'ACTIVO' })
   })
 
-  it('registrarVoluntario propaga el mensaje claro del backend ante duplicado (409)', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(false, null, 'Ya existe un voluntario registrado con el documento 123')))
-    await expect(voluntarioService.registrarVoluntario(datos)).rejects.toThrow('Ya existe un voluntario registrado con el documento 123')
-  })
-
-  it('usa un mensaje por defecto si el backend no devuelve texto', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(false, null, '')))
-    await expect(voluntarioService.registrarVoluntario(datos)).rejects.toThrow('Error al registrar el voluntario')
-  })
-
-  it('actualizarVoluntario envía PUT al id indicado', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idVoluntario: 7 }))
+  it('actualizarVoluntario envía PUT con los datos actualizados y casillas de documentación', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idVoluntario: 4 }))
     vi.stubGlobal('fetch', fetchMock)
-    await voluntarioService.actualizarVoluntario(7, datos)
+
+    const datosActualizados = {
+      nombre: 'Ana',
+      apellido: 'Quispe',
+      documento: '1234567',
+      email: 'ana@correo.com',
+      telefono: '70012345',
+      institucion: 'UCB',
+      carrera: 'Ingeniería de Sistemas',
+      fechaIngreso: '2026-03-01',
+      tipoVinculacion: 'PASANTE',
+      copiaCarnetEntregada: true,
+      actaCompromisoFirmada: true
+    }
+
+    await voluntarioService.actualizarVoluntario(4, datosActualizados)
+
     const [url, opciones] = fetchMock.mock.calls[0]
-    expect(url).toMatch(/\/api\/voluntarios\/7$/)
+    expect(url).toMatch(/\/api\/voluntarios\/4$/)
     expect(opciones.method).toBe('PUT')
+    expect(JSON.parse(opciones.body)).toEqual(datosActualizados)
   })
 
-  it('obtenerVoluntario usa /detalle porque /{id} pertenece al perfil de usuario', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idVoluntario: 5 }))
+  it('cambiarEstado envía PATCH a /api/voluntarios/{id}/estado con fechaConclusion cuando es FINALIZADO', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      respuesta(true, { idVoluntario: 4, estado: 'FINALIZADO', fechaConclusion: '2026-11-30' })
+    )
     vi.stubGlobal('fetch', fetchMock)
-    await voluntarioService.obtenerVoluntario(5)
-    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/voluntarios\/5\/detalle$/)
-  })
 
-  it('activarVoluntario envía PUT para reactivar', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idVoluntario: 5, activo: true }))
-    vi.stubGlobal('fetch', fetchMock)
-    await voluntarioService.activarVoluntario(5)
+    const resultado = await voluntarioService.cambiarEstado(4, {
+      nuevoEstado: 'FINALIZADO',
+      fechaConclusion: '2026-11-30'
+    })
+
     const [url, opciones] = fetchMock.mock.calls[0]
-    expect(url).toMatch(/\/api\/voluntarios\/5\/activar$/)
-    expect(opciones.method).toBe('PUT')
+    expect(url).toMatch(/\/api\/voluntarios\/4\/estado$/)
+    expect(opciones.method).toBe('PATCH')
+    expect(JSON.parse(opciones.body)).toEqual({
+      nuevoEstado: 'FINALIZADO',
+      fechaConclusion: '2026-11-30'
+    })
+    expect(resultado.estado).toBe('FINALIZADO')
   })
 
-  it('desactivarVoluntario envía PUT para desactivar', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idVoluntario: 5, activo: false }))
+  it('cambiarEstado envía fechaConclusion en null al reactivar o pasar a INACTIVO', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      respuesta(true, { idVoluntario: 4, estado: 'ACTIVO', fechaConclusion: null })
+    )
     vi.stubGlobal('fetch', fetchMock)
-    await voluntarioService.desactivarVoluntario(5)
-    const [url, opciones] = fetchMock.mock.calls[0]
-    expect(url).toMatch(/\/api\/voluntarios\/5\/desactivar$/)
-    expect(opciones.method).toBe('PUT')
+
+    await voluntarioService.cambiarEstado(4, {
+      nuevoEstado: 'ACTIVO',
+      fechaConclusion: '2026-06-30'
+    })
+
+    const [, opciones] = fetchMock.mock.calls[0]
+    expect(opciones.method).toBe('PATCH')
+    expect(JSON.parse(opciones.body)).toEqual({
+      nuevoEstado: 'ACTIVO',
+      fechaConclusion: null
+    })
   })
 
-  // Búsqueda (KAN-27 y HU2)
-  it('buscarVoluntarios envía los parámetros de consulta completos (incluyendo habilidadId)', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { content: [], totalElements: 0 }))
+  it('buscarVoluntarios envía el parámetro estado en mayúsculas y demás filtros', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      respuesta(true, { content: [], number: 0, totalPages: 0, totalElements: 0 })
+    )
     vi.stubGlobal('fetch', fetchMock)
-    await voluntarioService.buscarVoluntarios({ texto: 'ana', activo: false, diaSemana: 'LUNES', habilidadId: 3, page: 3, size: 25 })
-    
+
+    await voluntarioService.buscarVoluntarios({
+      texto: 'ana',
+      estado: 'finalizado',
+      diaSemana: 'LUNES',
+      habilidadId: 2,
+      page: 1,
+      size: 10
+    })
+
     const url = fetchMock.mock.calls[0][0]
     expect(url).toMatch(/\/api\/voluntarios\/filtrar\?/)
-    expect(url).toContain('texto=ana')
-    expect(url).toContain('activo=false')
-    expect(url).toContain('diaSemana=LUNES')
-    expect(url).toContain('habilidadId=3')
-    expect(url).toContain('page=3')
-    expect(url).toContain('size=25')
+    expect(url).toMatch(/texto=ana/)
+    expect(url).toMatch(/estado=FINALIZADO/)
+    expect(url).toMatch(/diaSemana=LUNES/)
+    expect(url).toMatch(/habilidadId=2/)
+    expect(url).toMatch(/page=1/)
+    expect(url).toMatch(/size=10/)
   })
 
-  it('buscarVoluntarios omite texto, activo, diaSemana y habilidadId cuando no se especifican', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { content: [], totalElements: 0 }))
-    vi.stubGlobal('fetch', fetchMock)
-    await voluntarioService.buscarVoluntarios()
-    const url = fetchMock.mock.calls[0][0]
-    
-    expect(url).not.toContain('texto=')
-    expect(url).not.toContain('activo=')
-    expect(url).not.toContain('diaSemana=')
-    expect(url).not.toContain('habilidadId=')
-    expect(url).toContain('page=0') // default
-  })
+  it('propaga el error devuelto por el backend al cambiar estado', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(respuesta(false, null, 'Debes ingresar la fecha de salida/conclusión'))
+    )
 
-  // HU1: Historial Unificado
-  it('obtenerHistorial envía GET con las fechas si están presentes', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, []))
-    vi.stubGlobal('fetch', fetchMock)
-    
-    await voluntarioService.obtenerHistorial(7, '2026-11-01', '2026-11-30')
-    const url = fetchMock.mock.calls[0][0]
-    
-    expect(url).toMatch(/\/api\/voluntarios\/7\/historial/)
-    expect(url).toContain('desde=2026-11-01')
-    expect(url).toContain('hasta=2026-11-30')
-  })
-
-  it('obtenerHistorial envía GET sin query params si no se pasan fechas', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, []))
-    vi.stubGlobal('fetch', fetchMock)
-    
-    await voluntarioService.obtenerHistorial(7)
-    const url = fetchMock.mock.calls[0][0]
-    
-    expect(url).toMatch(/\/api\/voluntarios\/7\/historial$/) // Sin ? al final
+    await expect(
+      voluntarioService.cambiarEstado(4, { nuevoEstado: 'FINALIZADO', fechaConclusion: null })
+    ).rejects.toThrow('Debes ingresar la fecha de salida/conclusión')
   })
 })

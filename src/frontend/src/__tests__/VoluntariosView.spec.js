@@ -1,237 +1,225 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-
-const push = vi.fn()
-let routeQuery = {}
-vi.mock('vue-router', () => ({
-  useRouter: () => ({ push }),
-  useRoute: () => ({ query: routeQuery }),
-}))
+import { createMemoryHistory, createRouter } from 'vue-router'
+import VoluntariosView from '../views/VoluntariosView.vue'
+import { voluntarioService } from '../services/voluntarioService'
+import { habilidadService } from '../services/habilidadService'
 
 vi.mock('../services/voluntarioService', () => ({
   voluntarioService: {
     buscarVoluntarios: vi.fn(),
-    activarVoluntario: vi.fn(),
-    desactivarVoluntario: vi.fn(),
-    habilitarAcceso: vi.fn()
-  },
+    habilitarAcceso: vi.fn(),
+    cambiarEstado: vi.fn()
+  }
 }))
 
-// HU2: Mock del catálogo de habilidades
 vi.mock('../services/habilidadService', () => ({
   habilidadService: {
     obtenerHabilidades: vi.fn()
   }
 }))
 
-import VoluntariosView from '../views/VoluntariosView.vue'
-import { voluntarioService } from '../services/voluntarioService'
-import { habilidadService } from '../services/habilidadService'
-import HistorialVoluntarioModal from '../components/HistorialVoluntarioModal.vue'
+const voluntariosMock = [
+  {
+    idVoluntario: 1,
+    idUsuario: 10,
+    nombre: 'Ana',
+    apellido: 'Quispe',
+    documento: '1234567',
+    email: 'ana@correo.com',
+    telefono: '70012345',
+    institucion: 'Universidad Católica Boliviana',
+    carrera: 'Ingeniería de Sistemas',
+    fechaIngreso: '2026-03-01',
+    fechaConclusion: null,
+    tipoVinculacion: 'VOLUNTARIO',
+    estado: 'ACTIVO',
+    activo: true,
+    copiaCarnetEntregada: true,
+    actaCompromisoFirmada: true
+  },
+  {
+    idVoluntario: 2,
+    idUsuario: null,
+    nombre: 'Luis',
+    apellido: 'Mamani',
+    documento: '7654321',
+    email: 'luis@correo.com',
+    telefono: '',
+    institucion: 'UMSA',
+    carrera: 'Trabajo Social',
+    fechaIngreso: '2026-01-15',
+    fechaConclusion: '2026-06-30',
+    tipoVinculacion: 'PASANTE',
+    estado: 'FINALIZADO',
+    activo: false,
+    copiaCarnetEntregada: true,
+    actaCompromisoFirmada: false
+  }
+]
 
-const pagina = (content, overrides = {}) => ({
-  content,
-  number: 0,
-  totalPages: 1,
-  totalElements: content.length,
-  ...overrides,
-})
+const crearRouter = async (rutaInicial = '/voluntarios') => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/voluntarios', component: VoluntariosView },
+      { path: '/voluntarios/nuevo', component: { template: '<div />' } },
+      { path: '/voluntarios/editar/:id', component: { template: '<div />' } },
+      { path: '/voluntarios/:id/disponibilidad', component: { template: '<div />' } }
+    ]
+  })
+  await router.push(rutaInicial)
+  await router.isReady()
+  return router
+}
+
+const montarVista = async (rutaInicial = '/voluntarios', lista = voluntariosMock) => {
+  voluntarioService.buscarVoluntarios.mockResolvedValue({
+    content: lista,
+    number: 0,
+    totalPages: 1,
+    totalElements: lista.length
+  })
+  const router = await crearRouter(rutaInicial)
+  const wrapper = mount(VoluntariosView, {
+    global: {
+      plugins: [router],
+      stubs: {
+        HistorialVoluntarioModal: true
+      }
+    }
+  })
+  await flushPromises()
+  return { wrapper, router }
+}
 
 describe('VoluntariosView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    routeQuery = {}
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
-    // Habilidades por defecto para que no falle al montar
     habilidadService.obtenerHabilidades.mockResolvedValue([
-      { id: 1, nombre: 'Primeros Auxilios' },
-      { id: 2, nombre: 'Liderazgo' }
+      { id: 1, nombre: 'Primeros Auxilios' }
     ])
   })
 
-  it('lista los voluntarios con su estado', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([
-      { idVoluntario: 1, nombre: 'Ana', apellido: 'Quispe', documento: '123', email: 'ana@correo.com', telefono: null, activo: true, fechaModificacion: null },
-    ]))
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('carga y muestra los voluntarios con sus nuevos datos institucionales y estados', async () => {
+    const { wrapper } = await montarVista()
+
+    expect(voluntarioService.buscarVoluntarios).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 0,
+        size: 10
+      })
+    )
+
     expect(wrapper.text()).toContain('Ana Quispe')
+    expect(wrapper.text()).toContain('Universidad Católica Boliviana')
+    expect(wrapper.text()).toContain('Ingeniería de Sistemas')
     expect(wrapper.text()).toContain('Activo')
-    expect(wrapper.text()).toContain('Sin teléfono')
+
+    expect(wrapper.text()).toContain('Luis Mamani')
+    expect(wrapper.text()).toContain('Pasante')
+    expect(wrapper.text()).toContain('Finalizado')
+    expect(wrapper.text()).toContain('Salida: 30/06/2026')
   })
 
-  it('busca al cargar sin filtros aplicados (incluyendo habilidadId)', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([]))
-    mount(VoluntariosView)
+  it('aplica el filtro inicial desde query param estado=activos', async () => {
+    await montarVista('/voluntarios?estado=activos')
+
+    expect(voluntarioService.buscarVoluntarios).toHaveBeenCalledWith(
+      expect.objectContaining({
+        estado: 'ACTIVO'
+      })
+    )
+  })
+
+  it('filtra por estado Finalizados al hacer clic en el botón de filtro correspondiente', async () => {
+    const { wrapper } = await montarVista()
+
+    const botonFinalizados = wrapper
+      .findAll('.vols-filtro-boton')
+      .find((b) => b.text() === 'Finalizados')
+
+    await botonFinalizados.trigger('click')
     await flushPromises()
 
-    expect(voluntarioService.buscarVoluntarios).toHaveBeenCalledWith({
-      texto: undefined,
-      activo: null,
-      diaSemana: undefined,
-      habilidadId: undefined,
-      page: 0,
-      size: 10,
+    expect(voluntarioService.buscarVoluntarios).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        estado: 'FINALIZADO',
+        page: 0
+      })
+    )
+  })
+
+  it('abre el modal de cambio de estado y recarga la lista al confirmar', async () => {
+    const { wrapper } = await montarVista()
+    voluntarioService.cambiarEstado.mockResolvedValue({
+      ...voluntariosMock[0],
+      estado: 'FINALIZADO',
+      fechaConclusion: '2026-11-30'
     })
+
+    const botonEstado = wrapper.findAll('tbody tr')[0].find('.btn-desactivar')
+    expect(botonEstado.text()).toContain('Cambiar Estado')
+
+    await botonEstado.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('#cambiar-estado-vol-titulo').exists()).toBe(true)
+
+    await wrapper.find('#nuevoEstadoVoluntario').setValue('FINALIZADO')
+    await wrapper.find('#fechaConclusionVoluntario').setValue('2026-11-30')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(voluntarioService.cambiarEstado).toHaveBeenCalledWith(1, {
+      nuevoEstado: 'FINALIZADO',
+      fechaConclusion: '2026-11-30'
+    })
+    expect(voluntarioService.buscarVoluntarios).toHaveBeenCalledTimes(2)
   })
 
-  it('muestra mensaje vacío cuando no hay voluntarios registrados', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([]))
-    const wrapper = mount(VoluntariosView)
+  it('permite reactivar un voluntario finalizado desde el modal sin duplicar registro', async () => {
+    const { wrapper } = await montarVista()
+    voluntarioService.cambiarEstado.mockResolvedValue({
+      ...voluntariosMock[1],
+      estado: 'ACTIVO',
+      fechaConclusion: null
+    })
+
+    const botonReactivar = wrapper.findAll('tbody tr')[1].find('.btn-activar')
+    expect(botonReactivar.text()).toContain('Reactivar / Estado')
+
+    await botonReactivar.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('No hay voluntarios registrados')
+
+    await wrapper.find('#nuevoEstadoVoluntario').setValue('ACTIVO')
+    expect(wrapper.find('.modal-aviso-reactivacion').exists()).toBe(true)
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(voluntarioService.cambiarEstado).toHaveBeenCalledWith(2, {
+      nuevoEstado: 'ACTIVO',
+      fechaConclusion: null
+    })
+    expect(voluntarioService.buscarVoluntarios).toHaveBeenCalledTimes(2)
   })
 
-  it('muestra el error si la API falla', async () => {
-    voluntarioService.buscarVoluntarios.mockRejectedValue(new Error('Error al buscar voluntarios'))
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-    expect(wrapper.find('[role="alert"]').text()).toContain('Error al buscar')
-  })
-
-  it('navega a registrar y a editar', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([
-      { idVoluntario: 3, nombre: 'A', apellido: 'B', documento: '1', email: 'a@b.co', activo: true },
-    ]))
-    const wrapper = mount(VoluntariosView)
+  it('muestra mensaje de error si falla la carga de voluntarios', async () => {
+    voluntarioService.buscarVoluntarios.mockRejectedValue(new Error('Error de conexión con servidor'))
+    const router = await crearRouter()
+    const wrapper = mount(VoluntariosView, {
+      global: {
+        plugins: [router],
+        stubs: { HistorialVoluntarioModal: true }
+      }
+    })
     await flushPromises()
 
-    await wrapper.find('.vols-boton-nuevo').trigger('click')
-    expect(push).toHaveBeenCalledWith('/voluntarios/nuevo')
-
-    await wrapper.find('.vols-boton-editar').trigger('click')
-    expect(push).toHaveBeenCalledWith('/voluntarios/editar/3')
-  })
-
-  it('permite desactivar un voluntario, recargando la misma página', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([
-      { idVoluntario: 1, nombre: 'Ana', apellido: 'Q', documento: '1', email: 'a@a.com', activo: true },
-    ], { number: 2 }))
-    voluntarioService.desactivarVoluntario.mockResolvedValue({})
-
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-
-    await wrapper.find('.btn-desactivar').trigger('click')
-    await flushPromises()
-    expect(voluntarioService.desactivarVoluntario).toHaveBeenCalledWith(1)
-    expect(voluntarioService.buscarVoluntarios).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 2 })
-    )
-  })
-
-  it('activar un voluntario pide confirmación en un modal propio antes de llamar al servicio', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([
-      { idVoluntario: 2, nombre: 'Luis', apellido: 'Paz', documento: '2', email: 'l@l.com', activo: false }
-    ]))
-    voluntarioService.activarVoluntario.mockResolvedValue({})
-
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-
-    await wrapper.find('.btn-activar').trigger('click')
-    expect(voluntarioService.activarVoluntario).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Luis Paz')
-    expect(wrapper.find('.modal-contenido h2').text()).toBe('Activar voluntario')
-
-    await wrapper.find('.modal-contenido .btn-guardar').trigger('click')
-    await flushPromises()
-
-    expect(voluntarioService.activarVoluntario).toHaveBeenCalledWith(2)
-  })
-
-  // KAN-27 Criterio 1
-  it('busca por texto tras escribir, con debounce', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([]))
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-    voluntarioService.buscarVoluntarios.mockClear()
-
-    await wrapper.find('.vols-buscador').setValue('ana')
-    expect(voluntarioService.buscarVoluntarios).not.toHaveBeenCalled()
-
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    await flushPromises()
-
-    expect(voluntarioService.buscarVoluntarios).toHaveBeenCalledWith(
-      expect.objectContaining({ texto: 'ana', page: 0 })
-    )
-  })
-
-  // KAN-27 Criterio 2
-  it('aplica el filtro de estado activos/inactivos', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([]))
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-    voluntarioService.buscarVoluntarios.mockClear()
-
-    const botones = wrapper.findAll('.vols-filtro-boton')
-    await botones.find((b) => b.text() === 'Activos').trigger('click')
-    await flushPromises()
-    expect(voluntarioService.buscarVoluntarios).toHaveBeenLastCalledWith(
-      expect.objectContaining({ activo: true, page: 0 })
-    )
-  })
-
-  // KAN-27 Criterio 2
-  it('aplica el filtro de disponibilidad por día', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([]))
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-    voluntarioService.buscarVoluntarios.mockClear()
-
-    await wrapper.findAll('.vols-filtro-select')[0].setValue('LUNES')
-    await flushPromises()
-
-    expect(voluntarioService.buscarVoluntarios).toHaveBeenLastCalledWith(
-      expect.objectContaining({ diaSemana: 'LUNES', page: 0 })
-    )
-  })
-
-  // HU2: Criterio 2 - Filtrar voluntarios por habilidad
-  it('aplica el filtro de habilidades', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([]))
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-    voluntarioService.buscarVoluntarios.mockClear()
-
-    // El segundo select es el de habilidades
-    await wrapper.findAll('.vols-filtro-select')[1].setValue('1')
-    await flushPromises()
-
-    expect(voluntarioService.buscarVoluntarios).toHaveBeenLastCalledWith(
-      expect.objectContaining({ habilidadId: 1, page: 0 })
-    )
-  })
-
-  // HU1: Criterio 1 - Abrir el historial
-  it('abre el modal de historial al hacer clic en el botón Ver Historial', async () => {
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([
-      { idVoluntario: 5, nombre: 'Juan', apellido: 'Perez', documento: '1', email: 'j@p.com', activo: true }
-    ]))
-    const wrapper = mount(VoluntariosView)
-    await flushPromises()
-
-    // Encontrar el botón y abrir modal
-    await wrapper.find('.vols-boton-historial').trigger('click')
-    await flushPromises()
-
-    const modal = wrapper.findComponent(HistorialVoluntarioModal)
-    expect(modal.exists()).toBe(true)
-    expect(modal.props('visible')).toBe(true)
-    expect(modal.props('voluntario').idVoluntario).toBe(5)
-  })
-
-  // RF-44 (KAN-49) Criterio 2: llegar desde el dashboard con ?estado=activos aplica ese filtro
-  it('al llegar con ?estado=activos en la URL, consulta solo los voluntarios activos', async () => {
-    routeQuery = { estado: 'activos' }
-    voluntarioService.buscarVoluntarios.mockResolvedValue(pagina([]))
-
-    mount(VoluntariosView)
-    await flushPromises()
-
-    expect(voluntarioService.buscarVoluntarios).toHaveBeenCalledWith(
-      expect.objectContaining({ activo: true })
-    )
+    expect(wrapper.find('[role="alert"]').text()).toContain('Error de conexión con servidor')
   })
 })

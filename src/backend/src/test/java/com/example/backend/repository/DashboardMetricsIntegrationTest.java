@@ -21,17 +21,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * RF-44 (KAN-49): valida, contra la base de datos real configurada en .env (sin mocks), que
- * las consultas de conteo del dashboard son exactas. Como la base ya tiene datos de otras
- * pruebas y del equipo, cada caso compara el conteo ANTES y DESPUÉS de insertar filas
- * conocidas (delta), en vez de asumir un total absoluto. Cada prueba corre en una
- * transacción que se revierte al finalizar.
- */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-// AsignacionTurnoRepository es una clase @Repository basada en JdbcTemplate (no una interfaz de
-// Spring Data), así que el slice de @DataJpaTest no la detecta sola: hay que importarla.
 @Import(AsignacionTurnoRepository.class)
 class DashboardMetricsIntegrationTest {
 
@@ -44,11 +35,26 @@ class DashboardMetricsIntegrationTest {
     @Autowired private RolRepository rolRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
 
-    private Voluntario nuevoVoluntario(String sufijo, boolean activo, Usuario usuario) {
+    private Voluntario nuevoVoluntario(String sufijo, String estado, Usuario usuario) {
+        LocalDate fechaIngreso = LocalDate.of(2026, 1, 15);
+        LocalDate fechaConclusion = Voluntario.ESTADO_FINALIZADO.equals(estado)
+                ? LocalDate.of(2026, 6, 30)
+                : null;
         return entityManager.persistFlushFind(Voluntario.builder()
-                .nombre("IT").apellido("Dashboard")
-                .documento("IT-DASH-" + sufijo).email("it-dash-" + sufijo + "@example.test")
-                .activo(activo).usuario(usuario).build());
+                .nombre("IT")
+                .apellido("Dashboard")
+                .documento("IT-DASH-" + sufijo)
+                .email("it-dash-" + sufijo + "@example.test")
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería de Sistemas")
+                .fechaIngreso(fechaIngreso)
+                .fechaConclusion(fechaConclusion)
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(estado)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .usuario(usuario)
+                .build());
     }
 
     private CategoriaTarea nuevaCategoria(String sufijo) {
@@ -71,30 +77,28 @@ class DashboardMetricsIntegrationTest {
         return guardado;
     }
 
-    // RF-44 Criterio 1: voluntarios activos
     @Test
     void contarActivos_cuentaSoloLosRealmenteActivos() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
         long antes = voluntarioRepository.contarActivos();
 
-        nuevoVoluntario(sufijo + "-a", true, null);
+        nuevoVoluntario(sufijo + "-a", Voluntario.ESTADO_ACTIVO, null);
 
         var rol = rolRepository.findByNombre("VOLUNTARIO")
                 .orElseThrow(() -> new IllegalStateException("No existe el rol VOLUNTARIO"));
         Usuario usuarioInactivo = entityManager.persistFlushFind(Usuario.builder()
                 .nombre("IT").email("it-dash-usr-" + sufijo + "@example.test")
                 .password("hash").rol(rol).estado("INACTIVO").build());
-        nuevoVoluntario(sufijo + "-b", true, usuarioInactivo); // activo=true pero su cuenta está INACTIVA
-        nuevoVoluntario(sufijo + "-c", false, null); // inactivo directamente
+        nuevoVoluntario(sufijo + "-b", Voluntario.ESTADO_ACTIVO, usuarioInactivo);
+        nuevoVoluntario(sufijo + "-c", Voluntario.ESTADO_INACTIVO, null);
+        nuevoVoluntario(sufijo + "-d", Voluntario.ESTADO_FINALIZADO, null);
         entityManager.clear();
 
         long despues = voluntarioRepository.contarActivos();
 
-        // Solo el primero (activo=true y sin cuenta, o con cuenta ACTIVA) debe contarse
         assertEquals(antes + 1, despues);
     }
 
-    // RF-44 Criterio 1: tareas abiertas (y su desglose por estado para el gráfico)
     @Test
     void contarAbiertasYPorEstado_soloCuentaLasQueNoLlegaronAUnEstadoTerminal() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
@@ -115,33 +119,29 @@ class DashboardMetricsIntegrationTest {
                 .filter(c -> "Pendiente".equals(c.getEstado()))
                 .mapToLong(c -> c.getCantidad())
                 .sum();
-        // Al menos la que acabamos de crear debe estar reflejada en el desglose
         assertEquals(true, pendientes >= 1);
     }
 
-    // RF-44 Criterio 1: turnos próximos (vigentes desde hoy, no cancelados)
     @Test
     void contarTurnosProximos_excluyePasadosYCancelados() {
         long antes = turnoRepository.countByFechaGreaterThanEqualAndEstadoNot(LocalDate.now(), "CANCELADO");
 
         nuevoTurno(LocalDate.now().plusDays(5), "ACTIVO");
-        nuevoTurno(LocalDate.now().minusDays(5), "ACTIVO"); // pasado: no debe contarse
-        nuevoTurno(LocalDate.now().plusDays(5), "CANCELADO"); // cancelado: no debe contarse
+        nuevoTurno(LocalDate.now().minusDays(5), "ACTIVO");
+        nuevoTurno(LocalDate.now().plusDays(5), "CANCELADO");
         entityManager.clear();
 
         long despues = turnoRepository.countByFechaGreaterThanEqualAndEstadoNot(LocalDate.now(), "CANCELADO");
         assertEquals(antes + 1, despues);
     }
 
-    // RF-44 Criterio 1: asignaciones de tarea pendientes de respuesta
     @Test
     void contarAsignacionesDeTareaPendientes_soloCuentaLasSinRespuestaConfirmada() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
         CategoriaTarea categoria = nuevaCategoria(sufijo);
-        // Una asignación por tarea+voluntario (restricción única de la tabla): se usan dos tareas
         Tarea tareaPendiente = nuevaTarea(sufijo + "-pend", categoria, "Asignada");
         Tarea tareaConfirmada = nuevaTarea(sufijo + "-conf", categoria, "Asignada");
-        Voluntario voluntario = nuevoVoluntario(sufijo, true, null);
+        Voluntario voluntario = nuevoVoluntario(sufijo, Voluntario.ESTADO_ACTIVO, null);
 
         long antes = asignacionTareaRepository.countPendientes(Tarea.ESTADOS_TERMINALES);
 
@@ -155,14 +155,12 @@ class DashboardMetricsIntegrationTest {
         assertEquals(antes + 1, despues);
     }
 
-    // Bug corregido (QA): una asignación "Asignado" de una tarea ya Cancelada no debe seguir
-    // inflando el KPI, porque cancelar una tarea no cancela en cascada sus asignaciones.
     @Test
     void contarAsignacionesDeTareaPendientes_excluyeLasDeTareasCanceladas() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
         CategoriaTarea categoria = nuevaCategoria(sufijo);
         Tarea tareaCancelada = nuevaTarea(sufijo + "-cancelada-pend", categoria, "Cancelada");
-        Voluntario voluntario = nuevoVoluntario(sufijo, true, null);
+        Voluntario voluntario = nuevoVoluntario(sufijo, Voluntario.ESTADO_ACTIVO, null);
 
         long antes = asignacionTareaRepository.countPendientes(Tarea.ESTADOS_TERMINALES);
 
@@ -174,13 +172,12 @@ class DashboardMetricsIntegrationTest {
         assertEquals(antes, despues);
     }
 
-    // RF-44 Criterio 1: asignaciones de turno pendientes de respuesta
     @Test
     void contarAsignacionesDeTurnoPendientes_soloCuentaLasSinRespuestaConfirmada() {
         Turno turno = nuevoTurno(LocalDate.now().plusDays(2), "ACTIVO");
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
-        Voluntario voluntarioA = nuevoVoluntario(sufijo + "-a", true, null);
-        Voluntario voluntarioB = nuevoVoluntario(sufijo + "-b", true, null);
+        Voluntario voluntarioA = nuevoVoluntario(sufijo + "-a", Voluntario.ESTADO_ACTIVO, null);
+        Voluntario voluntarioB = nuevoVoluntario(sufijo + "-b", Voluntario.ESTADO_ACTIVO, null);
 
         int antes = asignacionTurnoRepository.countPendientes();
 

@@ -16,20 +16,13 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/**
- * RF-38 (KAN-35): prueba de integración contra la base de datos real configurada en .env
- * (sin mocks) para la consulta móvil de tareas del voluntario. Verifica que la consulta
- * derivada findByVoluntarioIdVoluntario trae las tareas reales persistidas y que el
- * ordenamiento por fecha de asignación (agregado para RF-38 Criterio 1) funciona contra
- * datos reales de Postgres, no solo contra fixtures en memoria. Cada prueba corre en una
- * transacción que se revierte al finalizar.
- */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class AsignacionTareaMovilIntegrationTest {
@@ -55,9 +48,18 @@ class AsignacionTareaMovilIntegrationTest {
 
     private Voluntario nuevoVoluntario(String sufijo) {
         return entityManager.persistFlushFind(Voluntario.builder()
-                .nombre("IT").apellido("Movil")
-                .documento("IT-MOV-" + sufijo).email("it-movil-" + sufijo + "@example.test")
-                .activo(true).build());
+                .nombre("IT")
+                .apellido("Movil")
+                .documento("IT-MOV-" + sufijo)
+                .email("it-movil-" + sufijo + "@example.test")
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería de Sistemas")
+                .fechaIngreso(LocalDate.of(2026, 1, 15))
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .build());
     }
 
     private CategoriaTarea nuevaCategoria(String sufijo) {
@@ -77,7 +79,6 @@ class AsignacionTareaMovilIntegrationTest {
         return entityManager.persistFlushFind(asignacion);
     }
 
-    // RF-38 Criterio 1: la app móvil obtiene, contra la BD real, titulo/descripcion/estado/fecha
     @Test
     void obtenerAsignacionesDelVoluntario_contraLaBdReal_devuelveLosDatosDeLaTarea() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
@@ -95,7 +96,6 @@ class AsignacionTareaMovilIntegrationTest {
         assertEquals(LocalDateTime.of(2026, 11, 20, 9, 0), resultado.get(0).fechaAsignacion());
     }
 
-    // RF-38 Criterio 1: el orden cronológico (agregado en esta tarea) se cumple con filas reales de Postgres
     @Test
     void obtenerAsignacionesDelVoluntario_contraLaBdReal_lasOrdenaPorFechaDeAsignacion() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
@@ -104,7 +104,6 @@ class AsignacionTareaMovilIntegrationTest {
         Tarea tareaDiciembre = nuevaTarea("Diciembre-" + sufijo, categoria);
         Tarea tareaNoviembre = nuevaTarea("Noviembre-" + sufijo, categoria);
 
-        // Se insertan en orden inverso al esperado para probar que el servicio reordena, no la BD
         nuevaAsignacion(tareaDiciembre, voluntario, LocalDateTime.of(2026, 12, 1, 0, 0));
         nuevaAsignacion(tareaNoviembre, voluntario, LocalDateTime.of(2026, 11, 1, 0, 0));
         entityManager.clear();

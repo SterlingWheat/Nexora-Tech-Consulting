@@ -1,10 +1,12 @@
 package com.example.backend.service;
 
 import com.example.backend.dto.HistorialUnificadoResponseDTO;
+import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.model.DiaSemana;
 import com.example.backend.model.Habilidad;
+import com.example.backend.model.RolEntity;
 import com.example.backend.model.Usuario;
 import com.example.backend.model.Voluntario;
 import com.example.backend.notification.AccountEmailNotificationEvent;
@@ -13,12 +15,12 @@ import com.example.backend.repository.RolRepository;
 import com.example.backend.repository.UsuarioRepository;
 import com.example.backend.repository.VoluntarioRepository;
 import com.example.backend.service.impl.VoluntarioServiceImpl;
-import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -55,7 +57,8 @@ class VoluntarioServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = new VoluntarioServiceImpl(repository, usuarioRepository, rolRepository, passwordEncoder, eventPublisher, habilidadRepository);
+        service = new VoluntarioServiceImpl(
+                repository, usuarioRepository, rolRepository, passwordEncoder, eventPublisher, habilidadRepository);
     }
 
     private Voluntario nuevo() {
@@ -65,22 +68,35 @@ class VoluntarioServiceImplTest {
         v.setDocumento(" 1234567 ");
         v.setEmail(" ANA@Correo.com ");
         v.setTelefono("   ");
+        v.setInstitucion("  UCB ");
+        v.setCarreraProfesion("  Ingeniería de Sistemas ");
+        v.setFechaIngreso(LocalDate.of(2026, 3, 1));
+        v.setFechaConclusion(LocalDate.of(2026, 12, 31)); // Debe ignorarse en registro inicial
+        v.setTipoVinculacion("pasante");
         return v;
     }
 
     @Test
-    void registrar_conDatosValidosYHabilidades_quedaActivoNormalizadoYConHabilidades() {
+    void registrar_conDatosValidosYHabilidades_quedaActivoSinFechaConclusionYConDocumentacionFalsa() {
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
         Habilidad habilidad = Habilidad.builder().id(1L).nombre("Primeros Auxilios").build();
         when(habilidadRepository.findAllById(List.of(1L))).thenReturn(List.of(habilidad));
 
         Voluntario guardado = service.registrarVoluntario(nuevo(), false, null, List.of(1L));
 
+        assertEquals(Voluntario.ESTADO_ACTIVO, guardado.getEstado());
         assertTrue(guardado.getActivo());
         assertEquals("Ana", guardado.getNombre());
         assertEquals("1234567", guardado.getDocumento());
         assertEquals("ana@correo.com", guardado.getEmail());
         assertNull(guardado.getTelefono());
+        assertEquals("UCB", guardado.getInstitucion());
+        assertEquals("Ingeniería de Sistemas", guardado.getCarreraProfesion());
+        assertEquals(LocalDate.of(2026, 3, 1), guardado.getFechaIngreso());
+        assertNull(guardado.getFechaConclusion());
+        assertEquals(Voluntario.VINCULACION_PASANTE, guardado.getTipoVinculacion());
+        assertFalse(guardado.getCopiaCarnetEntregada());
+        assertFalse(guardado.getActaCompromisoFirmada());
         assertEquals(1, guardado.getHabilidades().size());
         assertTrue(guardado.getHabilidades().contains(habilidad));
     }
@@ -89,7 +105,8 @@ class VoluntarioServiceImplTest {
     void registrar_documentoDuplicado_lanzaConflictoYNoGuarda() {
         when(repository.existsByDocumentoIgnoreCase("1234567")).thenReturn(true);
 
-        ConflictException ex = assertThrows(ConflictException.class, () -> service.registrarVoluntario(nuevo(), false, null, null));
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.registrarVoluntario(nuevo(), false, null, null));
 
         assertTrue(ex.getMessage().contains("documento"));
         verify(repository, never()).save(any());
@@ -100,7 +117,8 @@ class VoluntarioServiceImplTest {
         when(repository.existsByDocumentoIgnoreCase(any())).thenReturn(false);
         when(repository.existsByEmailIgnoreCase("ana@correo.com")).thenReturn(true);
 
-        ConflictException ex = assertThrows(ConflictException.class, () -> service.registrarVoluntario(nuevo(), false, null, null));
+        ConflictException ex = assertThrows(ConflictException.class,
+                () -> service.registrarVoluntario(nuevo(), false, null, null));
 
         assertTrue(ex.getMessage().contains("correo"));
         verify(repository, never()).save(any());
@@ -112,7 +130,7 @@ class VoluntarioServiceImplTest {
                 .idUsuario(15)
                 .nombre("Nombre anterior")
                 .email("ana@correo.com")
-                .rol(new com.example.backend.model.RolEntity(4, "VOLUNTARIO"))
+                .rol(new RolEntity(4, "VOLUNTARIO"))
                 .build();
         Voluntario voluntario = Voluntario.builder()
                 .idVoluntario(7)
@@ -121,6 +139,7 @@ class VoluntarioServiceImplTest {
                 .apellido("Quispe")
                 .documento("DOC-123")
                 .email("ana@correo.com")
+                .estado(Voluntario.ESTADO_ACTIVO)
                 .build();
 
         when(repository.findByUsuarioIdUsuario(15)).thenReturn(Optional.of(voluntario));
@@ -128,8 +147,6 @@ class VoluntarioServiceImplTest {
 
         Voluntario actualizado = service.actualizarPerfil(15, "  12345678  ");
 
-        // Nombre, apellido y correo (del voluntario y de su cuenta) no cambian: no es posible
-        // suplantar a otra persona desde este autoservicio
         assertEquals("Ana", actualizado.getNombre());
         assertEquals("Quispe", actualizado.getApellido());
         assertEquals("DOC-123", actualizado.getDocumento());
@@ -143,33 +160,52 @@ class VoluntarioServiceImplTest {
 
     @Test
     void actualizarPerfil_telefonoVacio_loGuardaComoNulo() {
-        Usuario usuario = Usuario.builder().idUsuario(15).rol(new com.example.backend.model.RolEntity(4, "VOLUNTARIO")).build();
+        Usuario usuario = Usuario.builder().idUsuario(15).rol(new RolEntity(4, "VOLUNTARIO")).build();
         Voluntario voluntario = Voluntario.builder().idVoluntario(7).usuario(usuario)
                 .nombre("Ana").apellido("Quispe").documento("DOC-123").email("ana@correo.com")
-                .telefono("00000000").build();
+                .telefono("00000000").estado(Voluntario.ESTADO_ACTIVO).build();
 
         when(repository.findByUsuarioIdUsuario(15)).thenReturn(Optional.of(voluntario));
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
         Voluntario actualizado = service.actualizarPerfil(15, "   ");
 
-        assertEquals(null, actualizado.getTelefono());
+        assertNull(actualizado.getTelefono());
     }
 
     @Test
-    void actualizar_conDatosValidos_guardaCambios() {
-        Voluntario existente = Voluntario.builder().idVoluntario(1).nombre("Viejo").apellido("Apellido")
-                .documento("111").email("viejo@correo.com").build();
+    void actualizar_conDatosValidosYDocumentacion_guardaCambios() {
+        Voluntario existente = Voluntario.builder()
+                .idVoluntario(1)
+                .nombre("Viejo")
+                .apellido("Apellido")
+                .documento("111")
+                .email("viejo@correo.com")
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .fechaIngreso(LocalDate.of(2026, 1, 10))
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .build();
+
+        Voluntario detalles = nuevo();
+        detalles.setCopiaCarnetEntregada(true);
+        detalles.setActaCompromisoFirmada(true);
 
         when(repository.findById(1)).thenReturn(Optional.of(existente));
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
-        Voluntario resultado = service.actualizarVoluntario(1, nuevo(), null);
+        Voluntario resultado = service.actualizarVoluntario(1, detalles, null);
 
         assertEquals("Ana", resultado.getNombre());
         assertEquals("ana@correo.com", resultado.getEmail());
+        assertEquals("UCB", resultado.getInstitucion());
+        assertEquals("Ingeniería de Sistemas", resultado.getCarreraProfesion());
+        assertEquals(LocalDate.of(2026, 3, 1), resultado.getFechaIngreso());
+        assertEquals(Voluntario.VINCULACION_PASANTE, resultado.getTipoVinculacion());
+        assertTrue(resultado.getCopiaCarnetEntregada());
+        assertTrue(resultado.getActaCompromisoFirmada());
         assertEquals(1, resultado.getIdVoluntario());
-        assertTrue(resultado.getActivo());
+        assertEquals(Voluntario.ESTADO_ACTIVO, resultado.getEstado());
     }
 
     @Test
@@ -183,7 +219,7 @@ class VoluntarioServiceImplTest {
     @Test
     void actualizar_conDocumentoDeOtroVoluntario_lanzaConflicto() {
         Voluntario existente = Voluntario.builder().idVoluntario(1).nombre("X").apellido("Y")
-                .documento("111").email("x@correo.com").build();
+                .documento("111").email("x@correo.com").estado(Voluntario.ESTADO_ACTIVO).build();
 
         when(repository.findById(1)).thenReturn(Optional.of(existente));
         when(repository.existsByDocumentoIgnoreCaseAndIdVoluntarioNot("1234567", 1)).thenReturn(true);
@@ -195,7 +231,7 @@ class VoluntarioServiceImplTest {
     @Test
     void actualizar_conCorreoDeOtroVoluntario_lanzaConflicto() {
         Voluntario existente = Voluntario.builder().idVoluntario(1).nombre("X").apellido("Y")
-                .documento("111").email("x@correo.com").build();
+                .documento("111").email("x@correo.com").estado(Voluntario.ESTADO_ACTIVO).build();
 
         when(repository.findById(1)).thenReturn(Optional.of(existente));
         when(repository.existsByEmailIgnoreCaseAndIdVoluntarioNot("ana@correo.com", 1)).thenReturn(true);
@@ -207,30 +243,91 @@ class VoluntarioServiceImplTest {
     @Test
     void cambiarEstado_aInactivo_conservaElRegistroYSoloActualizaElEstado() {
         Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
-                .documento("111").email("ana@correo.com").activo(true).build();
+                .documento("111").email("ana@correo.com").estado(Voluntario.ESTADO_ACTIVO).build();
 
         when(repository.findById(1)).thenReturn(Optional.of(voluntario));
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
-        Voluntario resultado = service.cambiarEstado(1, false);
+        Voluntario resultado = service.cambiarEstado(1, Voluntario.ESTADO_INACTIVO, null);
 
+        assertEquals(Voluntario.ESTADO_INACTIVO, resultado.getEstado());
         assertFalse(resultado.getActivo());
+        assertNull(resultado.getFechaConclusion());
         assertEquals(1, resultado.getIdVoluntario());
         assertEquals("Ana", resultado.getNombre());
         verify(eventPublisher, never()).publishEvent(any());
     }
 
     @Test
-    void cambiarEstado_aActivo_reactivaAlVoluntario() {
+    void cambiarEstado_aFinalizadoConFechaSalidaValida_guardaFechaConclusion() {
         Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
-                .documento("111").email("ana@correo.com").activo(false).build();
+                .documento("111").email("ana@correo.com")
+                .fechaIngreso(LocalDate.of(2026, 2, 1))
+                .estado(Voluntario.ESTADO_ACTIVO).build();
+        LocalDate fechaSalida = LocalDate.of(2026, 11, 30);
 
         when(repository.findById(1)).thenReturn(Optional.of(voluntario));
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
-        Voluntario resultado = service.cambiarEstado(1, true);
+        Voluntario resultado = service.cambiarEstado(1, Voluntario.ESTADO_FINALIZADO, fechaSalida);
 
+        assertEquals(Voluntario.ESTADO_FINALIZADO, resultado.getEstado());
+        assertFalse(resultado.getActivo());
+        assertEquals(fechaSalida, resultado.getFechaConclusion());
+    }
+
+    @Test
+    void cambiarEstado_aFinalizadoSinFechaSalida_lanzaValidacion() {
+        Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
+                .documento("111").email("ana@correo.com")
+                .fechaIngreso(LocalDate.of(2026, 2, 1))
+                .estado(Voluntario.ESTADO_ACTIVO).build();
+
+        when(repository.findById(1)).thenReturn(Optional.of(voluntario));
+
+        assertThrows(BusinessValidationException.class,
+                () -> service.cambiarEstado(1, Voluntario.ESTADO_FINALIZADO, null));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void cambiarEstado_aFinalizadoConFechaAnteriorAIngreso_lanzaValidacion() {
+        Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
+                .documento("111").email("ana@correo.com")
+                .fechaIngreso(LocalDate.of(2026, 5, 10))
+                .estado(Voluntario.ESTADO_ACTIVO).build();
+
+        when(repository.findById(1)).thenReturn(Optional.of(voluntario));
+
+        assertThrows(BusinessValidationException.class,
+                () -> service.cambiarEstado(1, Voluntario.ESTADO_FINALIZADO, LocalDate.of(2026, 5, 1)));
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void cambiarEstado_reactivacionDesdeFinalizado_vuelveAActivoYLimpiaFechaConclusion() {
+        Usuario usuario = Usuario.builder().idUsuario(9).nombre("Ana Quispe").email("ana@correo.com")
+                .estado("INACTIVO").build();
+        Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
+                .documento("111").email("ana@correo.com")
+                .fechaIngreso(LocalDate.of(2026, 1, 15))
+                .fechaConclusion(LocalDate.of(2026, 6, 30))
+                .estado(Voluntario.ESTADO_FINALIZADO)
+                .usuario(usuario).build();
+
+        when(repository.findById(1)).thenReturn(Optional.of(voluntario));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
+        when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
+
+        Voluntario resultado = service.cambiarEstado(1, Voluntario.ESTADO_ACTIVO, null);
+
+        assertEquals(1, resultado.getIdVoluntario());
+        assertEquals(Voluntario.ESTADO_ACTIVO, resultado.getEstado());
         assertTrue(resultado.getActivo());
+        assertNull(resultado.getFechaConclusion());
+        assertTrue(usuario.getActivo());
+        verify(usuarioRepository).save(usuario);
+        verify(eventPublisher).publishEvent(any(AccountEmailNotificationEvent.class));
     }
 
     @Test
@@ -238,14 +335,15 @@ class VoluntarioServiceImplTest {
         Usuario usuario = Usuario.builder().idUsuario(9).nombre("Ana Quispe").email("ana@correo.com")
                 .estado("ACTIVO").build();
         Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
-                .documento("111").email("ana@correo.com").activo(true).usuario(usuario).build();
+                .documento("111").email("ana@correo.com").estado(Voluntario.ESTADO_ACTIVO).usuario(usuario).build();
 
         when(repository.findById(1)).thenReturn(Optional.of(voluntario));
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
-        Voluntario resultado = service.cambiarEstado(1, false);
+        Voluntario resultado = service.cambiarEstado(1, Voluntario.ESTADO_INACTIVO, null);
 
+        assertEquals(Voluntario.ESTADO_INACTIVO, resultado.getEstado());
         assertFalse(resultado.getActivo());
         assertFalse(usuario.getActivo());
         verify(usuarioRepository).save(usuario);
@@ -256,7 +354,8 @@ class VoluntarioServiceImplTest {
     void cambiarEstado_inexistente_lanzaNoEncontrado() {
         when(repository.findById(99)).thenReturn(Optional.empty());
 
-        assertThrows(ResourceNotFoundException.class, () -> service.cambiarEstado(99, false));
+        assertThrows(ResourceNotFoundException.class,
+                () -> service.cambiarEstado(99, Voluntario.ESTADO_INACTIVO, null));
         verify(repository, never()).save(any());
     }
 
@@ -286,12 +385,12 @@ class VoluntarioServiceImplTest {
     @Test
     void buscarVoluntarios_conFiltrosDeEstadoYDisponibilidadYCatologo_losPropagaAlRepositorio() {
         Pageable pageable = PageRequest.of(0, 10);
-        when(repository.buscarVoluntarios(isNull(), eq(true), eq(DiaSemana.LUNES), eq(1L), eq(pageable)))
+        when(repository.buscarVoluntarios(isNull(), eq("ACTIVO"), eq(DiaSemana.LUNES), eq(1L), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-        service.buscarVoluntarios(null, true, DiaSemana.LUNES, 1L, pageable);
+        service.buscarVoluntarios(null, "activo", DiaSemana.LUNES, 1L, pageable);
 
-        verify(repository).buscarVoluntarios(null, true, DiaSemana.LUNES, 1L, pageable);
+        verify(repository).buscarVoluntarios(null, "ACTIVO", DiaSemana.LUNES, 1L, pageable);
     }
 
     @Test
@@ -309,11 +408,11 @@ class VoluntarioServiceImplTest {
 
     @Test
     void obtenerHistorialUnificado_verificaExistenciaVoluntario_retornaLista() {
-        Voluntario existente = Voluntario.builder().idVoluntario(1).build();
+        Voluntario existente = Voluntario.builder().idVoluntario(1).estado(Voluntario.ESTADO_ACTIVO).build();
         when(repository.findById(1)).thenReturn(Optional.of(existente));
-        
+
         List<HistorialUnificadoResponseDTO> historial = service.obtenerHistorialUnificado(1, LocalDate.now(), LocalDate.now());
-        
+
         assertNotNull(historial);
         verify(repository).findById(1);
     }

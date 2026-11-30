@@ -428,67 +428,77 @@ class TaskRoleAccessTest {
     }
 
     @Test
-    void administradorPuedeDesactivarVoluntario() throws Exception {
-        when(voluntarioService.cambiarEstado(1, false)).thenReturn(voluntario(1, false));
+    void administradorPuedeCambiarEstadoVoluntario() throws Exception {
+        when(voluntarioService.cambiarEstado(1, "INACTIVO", null))
+                .thenReturn(voluntario(1, Voluntario.ESTADO_INACTIVO));
 
-        mockMvc.perform(put("/api/voluntarios/1/desactivar").with(user("admin").roles("ADMINISTRADOR")))
+        mockMvc.perform(patch("/api/voluntarios/1/estado")
+                        .with(user("admin").roles("ADMINISTRADOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"INACTIVO\"}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("INACTIVO"))
                 .andExpect(jsonPath("$.activo").value(false));
 
-        verify(voluntarioService).cambiarEstado(1, false);
+        verify(voluntarioService).cambiarEstado(1, "INACTIVO", null);
     }
 
     @Test
     void tiPuedeReactivarVoluntario() throws Exception {
-        when(voluntarioService.cambiarEstado(1, true)).thenReturn(voluntario(1, true));
+        when(voluntarioService.cambiarEstado(1, "ACTIVO", null))
+                .thenReturn(voluntario(1, Voluntario.ESTADO_ACTIVO));
 
-        mockMvc.perform(put("/api/voluntarios/1/activar").with(user("ti").roles("TI")))
+        mockMvc.perform(patch("/api/voluntarios/1/estado")
+                        .with(user("ti").roles("TI"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"ACTIVO\"}"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ACTIVO"))
                 .andExpect(jsonPath("$.activo").value(true));
 
-        verify(voluntarioService).cambiarEstado(1, true);
+        verify(voluntarioService).cambiarEstado(1, "ACTIVO", null);
     }
 
     @Test
-    void voluntarioRecibe403AlIntentarDesactivarAOtroVoluntario() throws Exception {
-        mockMvc.perform(put("/api/voluntarios/99/desactivar").with(user("voluntario").roles("VOLUNTARIO")))
+    void voluntarioRecibe403AlIntentarCambiarEstadoAOtroVoluntario() throws Exception {
+        mockMvc.perform(patch("/api/voluntarios/99/estado")
+                        .with(user("voluntario").roles("VOLUNTARIO"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"INACTIVO\"}"))
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(voluntarioService);
     }
 
     @Test
-    void voluntarioRecibe403AlIntentarActivarAOtroVoluntario() throws Exception {
-        mockMvc.perform(put("/api/voluntarios/99/activar").with(user("voluntario").roles("VOLUNTARIO")))
+    void gestorTareasRecibe403AlIntentarCambiarEstadoVoluntario() throws Exception {
+        mockMvc.perform(patch("/api/voluntarios/1/estado")
+                        .with(user("gestor").roles("GESTOR_TAREAS"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"INACTIVO\"}"))
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(voluntarioService);
     }
 
     @Test
-    void gestorTareasRecibe403AlIntentarDesactivarVoluntario() throws Exception {
-        mockMvc.perform(put("/api/voluntarios/1/desactivar").with(user("gestor").roles("GESTOR_TAREAS")))
-                .andExpect(status().isForbidden());
-
-        verifyNoInteractions(voluntarioService);
-    }
-
-    @Test
-    void peticionSinAutenticacionAlDesactivarRecibe401() throws Exception {
-        mockMvc.perform(put("/api/voluntarios/1/desactivar"))
+    void peticionSinAutenticacionAlCambiarEstadoRecibe401() throws Exception {
+        mockMvc.perform(patch("/api/voluntarios/1/estado")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nuevoEstado\":\"INACTIVO\"}"))
                 .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(voluntarioService);
     }
 
-    private Voluntario voluntario(Integer id, boolean activo) {
+    private Voluntario voluntario(Integer id, String estado) {
         return Voluntario.builder()
                 .idVoluntario(id)
                 .nombre("Ana")
                 .apellido("Quispe")
                 .documento("1234567")
                 .email("ana@correo.com")
-                .activo(activo)
+                .estado(estado)
                 .build();
     }
 
