@@ -157,4 +157,34 @@ describe('router authentication guard', () => {
     authStore.logout()
     await router.push('/')
   })
+
+  // HU2: Restricciones para Gestión TI
+  it('restricts configuration and IT logs routes to TI', async () => {
+    setActivePinia(createPinia())
+    const authStore = useAuthStore()
+    authStore.token = 'signed-token'
+
+    for (const rol of ['ADMINISTRADOR', 'GESTOR_TAREAS', 'VOLUNTARIO']) {
+      authStore.rol = rol
+      
+      await router.push('/configuracion-ti')
+      expect(router.currentRoute.value.name).toBe('tareas')
+      expect(router.currentRoute.value.query.acceso).toBe('denegado')
+
+      await router.push('/logs-ti')
+      expect(router.currentRoute.value.name).toBe('tareas')
+      expect(router.currentRoute.value.query.acceso).toBe('denegado')
+    }
+
+    authStore.rol = 'TI'
+    
+    await router.push('/configuracion-ti')
+    expect(router.currentRoute.value.name).toBe('configuracion-ti')
+
+    await router.push('/logs-ti')
+    expect(router.currentRoute.value.name).toBe('logs-ti')
+
+    authStore.logout()
+    await router.push('/')
+  })
 })

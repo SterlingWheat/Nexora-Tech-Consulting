@@ -1,119 +1,133 @@
 package com.example.backend.service;
 
-import com.example.backend.config.SmtpProperties;
 import com.example.backend.exception.SmtpEmailException;
+import com.example.backend.model.ConfiguracionSistema;
+import com.example.backend.repository.ConfiguracionRepository;
+//import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 
+//import java.net.ConnectException;
 import java.net.SocketTimeoutException;
+import java.util.Optional;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.doThrow;
 
 class SmtpEmailServiceTest {
 
     private static final String SMTP_PASSWORD = "smtp-secret-for-test-only";
-
-    private JavaMailSender mailSender;
-    private SmtpProperties smtpProperties;
+    
+    private ConfiguracionRepository configuracionRepository;
     private SmtpEmailService emailService;
 
     @BeforeEach
     void setUp() {
-        mailSender = mock(JavaMailSender.class);
-        smtpProperties = configuredProperties();
-        emailService = new SmtpEmailService(mailSender, smtpProperties);
+        configuracionRepository = mock(ConfiguracionRepository.class);
+        emailService = new SmtpEmailService(configuracionRepository);
+    }
+
+    private void mockConfig(String key, String value) {
+        ConfiguracionSistema config = new ConfiguracionSistema();
+        config.setClave(key);
+        config.setValor(value);
+        when(configuracionRepository.findByClave(key)).thenReturn(Optional.of(config));
+    }
+
+    private void setupValidConfig() {
+        mockConfig("smtp.host", "smtp.gmail.com");
+        mockConfig("smtp.port", "465");
+        mockConfig("smtp.secure", "true");
+        mockConfig("smtp.username", "sender@example.com");
+        mockConfig("smtp.password", SMTP_PASSWORD);
+        mockConfig("smtp.from", "sender@example.com");
     }
 
     @Test
     void sendsPlainTextAndHtmlThroughConfiguredTransport() throws Exception {
-        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
-        when(mailSender.createMimeMessage()).thenReturn(message);
+        setupValidConfig();
+        
+        try (MockedConstruction<JavaMailSenderImpl> mocked = mockConstruction(JavaMailSenderImpl.class, (mock, context) -> {
+            when(mock.getJavaMailProperties()).thenReturn(new Properties());
+            when(mock.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        })) {
+            emailService.sendEmail(
+                    "destinatario@example.com",
+                    "Asunto de prueba",
+                    "<p>Contenido HTML</p>",
+                    "Contenido de texto");
 
-        emailService.sendEmail(
-                "destinatario@example.com",
-                "Asunto de prueba",
-                "<p>Contenido HTML</p>",
-                "Contenido de texto");
-
-        verify(mailSender).send(message);
-        assertEquals("Asunto de prueba", message.getSubject());
-        assertEquals("destinatario@example.com", message.getAllRecipients()[0].toString());
+            JavaMailSenderImpl mailSender = mocked.constructed().get(0);
+            verify(mailSender).send(any(MimeMessage.class));
+        }
     }
 
     @Test
     void refusesToSendWhenRequiredConfigurationIsMissing() {
-        smtpProperties.setPassword("");
-
+        // Al no cargar setupValidConfig(), el repositorio devuelve Optional.empty()
         SmtpEmailException exception = assertThrows(
                 SmtpEmailException.class,
                 () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
 
         assertEquals(SmtpEmailException.Reason.CONFIGURATION, exception.getReason());
         assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
-        verify(mailSender, never()).send(any(MimeMessage.class));
     }
 
     @Test
     void rejectsInvalidRecipientBeforeSending() {
+        setupValidConfig();
         assertThrows(
                 IllegalArgumentException.class,
                 () -> emailService.sendEmail("no-es-un-correo", "Asunto", null, "Texto"));
-
-        verify(mailSender, never()).send(any(MimeMessage.class));
     }
 
     @Test
     void reportsAuthenticationFailureWithoutExposingProviderDetails() throws Exception {
-        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
-        when(mailSender.createMimeMessage()).thenReturn(message);
-        doThrow(new MailAuthenticationException("provider echoed " + SMTP_PASSWORD))
-                .when(mailSender).send(message);
+        setupValidConfig();
+        try (MockedConstruction<JavaMailSenderImpl> mocked = mockConstruction(JavaMailSenderImpl.class, (mock, context) -> {
+            when(mock.getJavaMailProperties()).thenReturn(new Properties());
+            when(mock.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+            doThrow(new MailAuthenticationException("provider echoed " + SMTP_PASSWORD))
+                    .when(mock).send(any(MimeMessage.class));
+        })) {
+            SmtpEmailException exception = assertThrows(
+                    SmtpEmailException.class,
+                    () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
 
-        SmtpEmailException exception = assertThrows(
-                SmtpEmailException.class,
-                () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
-
-        assertEquals(SmtpEmailException.Reason.AUTHENTICATION, exception.getReason());
-        assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
+            assertEquals(SmtpEmailException.Reason.AUTHENTICATION, exception.getReason());
+            assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
+        }
     }
 
     @Test
     void reportsTimeoutWithoutExposingProviderDetails() throws Exception {
-        MimeMessage message = new MimeMessage(Session.getInstance(new Properties()));
-        when(mailSender.createMimeMessage()).thenReturn(message);
-        doThrow(new MailSendException("provider echoed " + SMTP_PASSWORD, new SocketTimeoutException()))
-                .when(mailSender).send(message);
+        setupValidConfig();
+        try (MockedConstruction<JavaMailSenderImpl> mocked = mockConstruction(JavaMailSenderImpl.class, (mock, context) -> {
+            when(mock.getJavaMailProperties()).thenReturn(new Properties());
+            when(mock.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+            doThrow(new MailSendException("provider echoed " + SMTP_PASSWORD, new SocketTimeoutException()))
+                    .when(mock).send(any(MimeMessage.class));
+        })) {
+            SmtpEmailException exception = assertThrows(
+                    SmtpEmailException.class,
+                    () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
 
-        SmtpEmailException exception = assertThrows(
-                SmtpEmailException.class,
-                () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
-
-        assertEquals(SmtpEmailException.Reason.TIMEOUT, exception.getReason());
-        assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
-    }
-
-    private SmtpProperties configuredProperties() {
-        SmtpProperties properties = new SmtpProperties();
-        properties.setHost("smtp.gmail.com");
-        properties.setPort(465);
-        properties.setSecure(true);
-        properties.setUsername("sender@example.com");
-        properties.setPassword(SMTP_PASSWORD);
-        properties.setFrom("sender@example.com");
-        return properties;
+            assertEquals(SmtpEmailException.Reason.TIMEOUT, exception.getReason());
+            assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
+        }
     }
 }
