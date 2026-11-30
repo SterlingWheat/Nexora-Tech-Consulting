@@ -5,6 +5,8 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
@@ -16,6 +18,13 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 public class Voluntario {
+
+    public static final String ESTADO_ACTIVO = "ACTIVO";
+    public static final String ESTADO_INACTIVO = "INACTIVO";
+    public static final String ESTADO_FINALIZADO = "FINALIZADO";
+
+    public static final String VINCULACION_VOLUNTARIO = "VOLUNTARIO";
+    public static final String VINCULACION_PASANTE = "PASANTE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -41,12 +50,33 @@ public class Voluntario {
     @Column(length = 20)
     private String telefono;
 
+    @Column(name = "institucion", length = 150)
+    private String institucion;
+
     @Column(name = "carrera_profesion", length = 100)
     private String carreraProfesion;
 
-    @Column(nullable = false)
+    @Column(name = "fecha_ingreso", nullable = false)
+    private LocalDate fechaIngreso;
+
+    @Column(name = "fecha_conclusion")
+    private LocalDate fechaConclusion;
+
+    @Column(name = "tipo_vinculacion", nullable = false, length = 20)
     @Builder.Default
-    private Boolean activo = true;
+    private String tipoVinculacion = VINCULACION_VOLUNTARIO;
+
+    @Column(name = "estado", nullable = false, length = 20)
+    @Builder.Default
+    private String estado = ESTADO_ACTIVO;
+
+    @Column(name = "copia_carnet_entregada", nullable = false)
+    @Builder.Default
+    private Boolean copiaCarnetEntregada = false;
+
+    @Column(name = "acta_compromiso_firmada", nullable = false)
+    @Builder.Default
+    private Boolean actaCompromisoFirmada = false;
 
     @Column(name = "fecha_registro", updatable = false)
     private LocalDateTime fechaCreacion;
@@ -54,7 +84,6 @@ public class Voluntario {
     @Column(name = "fecha_modificacion")
     private LocalDateTime fechaModificacion;
 
-    // Relación añadida para HU2: Catálogo de habilidades
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
         name = "voluntario_habilidad",
@@ -69,13 +98,41 @@ public class Voluntario {
         if (this.fechaCreacion == null) {
             this.fechaCreacion = LocalDateTime.now();
         }
-        if (this.activo == null) {
-            this.activo = true;
+        if (this.fechaIngreso == null) {
+            this.fechaIngreso = LocalDate.now();
+        }
+        if (this.tipoVinculacion == null || this.tipoVinculacion.isBlank()) {
+            this.tipoVinculacion = VINCULACION_VOLUNTARIO;
+        }
+        if (this.estado == null || this.estado.isBlank()) {
+            this.estado = ESTADO_ACTIVO;
+        }
+        if (this.copiaCarnetEntregada == null) {
+            this.copiaCarnetEntregada = false;
+        }
+        if (this.actaCompromisoFirmada == null) {
+            this.actaCompromisoFirmada = false;
         }
     }
 
     @PreUpdate
     protected void onUpdate() {
         this.fechaModificacion = LocalDateTime.now();
+    }
+
+    public Boolean getActivo() {
+        return ESTADO_ACTIVO.equalsIgnoreCase(this.estado);
+    }
+
+    public void setActivo(Boolean activo) {
+        if (activo == null) {
+            return;
+        }
+        if (Boolean.TRUE.equals(activo)) {
+            this.estado = ESTADO_ACTIVO;
+            this.fechaConclusion = null;
+        } else if (!ESTADO_FINALIZADO.equalsIgnoreCase(this.estado)) {
+            this.estado = ESTADO_INACTIVO;
+        }
     }
 }

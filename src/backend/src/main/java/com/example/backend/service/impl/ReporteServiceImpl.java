@@ -19,17 +19,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-// RF-45/46/47 (KAN-56/58): construye los reportes de voluntarios, tareas y turnos a partir
-// de lo que ya exponen los servicios de dominio, con un resumen de conteos y el detalle,
-// usado tanto para mostrarlos en pantalla como para exportarlos a PDF/Excel.
 @Service
 @RequiredArgsConstructor
 public class ReporteServiceImpl implements ReporteService {
 
     private final VoluntarioService voluntarioService;
-    // Riesgo arquitectónico corregido (QA): se usa TareaRepository directamente (con JOIN FETCH,
-    // ver listarParaReporte()) en vez de TareaService.listarTareas(), que deja Tarea.categoria como
-    // proxy LAZY y dependía implícitamente de que open-in-view estuviera activo para resolverse.
     private final TareaRepository tareaRepository;
     private final TurnoService turnoService;
 
@@ -37,18 +31,39 @@ public class ReporteServiceImpl implements ReporteService {
     @Transactional(readOnly = true)
     public ReporteTablaDTO reporteVoluntarios() {
         List<String> encabezados = List.of(
-                "Nombre", "Apellido", "Documento", "Correo", "Teléfono", "Carrera/Profesión", "Activo", "Fecha de registro"
+                "Nombre",
+                "Apellido",
+                "Documento",
+                "Correo",
+                "Teléfono",
+                "Institución",
+                "Carrera/Profesión",
+                "Tipo vinculación",
+                "Estado",
+                "Copia CI",
+                "Acta compromiso",
+                "Fecha ingreso",
+                "Fecha conclusión"
         );
 
         List<Voluntario> voluntarios = new ArrayList<>(voluntarioService.listarVoluntarios());
         voluntarios.sort(Comparator.comparing(Voluntario::getApellido, Comparator.nullsLast(String::compareToIgnoreCase)));
 
-        long activos = voluntarios.stream().filter(v -> Boolean.TRUE.equals(v.getActivo())).count();
+        long activos = voluntarios.stream()
+                .filter(v -> Voluntario.ESTADO_ACTIVO.equalsIgnoreCase(v.getEstado()))
+                .count();
+        long inactivos = voluntarios.stream()
+                .filter(v -> Voluntario.ESTADO_INACTIVO.equalsIgnoreCase(v.getEstado()))
+                .count();
+        long finalizados = voluntarios.stream()
+                .filter(v -> Voluntario.ESTADO_FINALIZADO.equalsIgnoreCase(v.getEstado()))
+                .count();
 
         Map<String, String> resumen = new LinkedHashMap<>();
         resumen.put("Total", String.valueOf(voluntarios.size()));
         resumen.put("Activos", String.valueOf(activos));
-        resumen.put("Inactivos", String.valueOf(voluntarios.size() - activos));
+        resumen.put("Inactivos", String.valueOf(inactivos));
+        resumen.put("Finalizados", String.valueOf(finalizados));
 
         List<List<Object>> filas = voluntarios.stream()
                 .map(v -> List.<Object>of(
@@ -57,9 +72,16 @@ public class ReporteServiceImpl implements ReporteService {
                         valorOTexto(v.getDocumento()),
                         valorOTexto(v.getEmail()),
                         valorOTexto(v.getTelefono()),
+                        valorOTexto(v.getInstitucion()),
                         valorOTexto(v.getCarreraProfesion()),
-                        Boolean.TRUE.equals(v.getActivo()),
-                        v.getFechaCreacion() == null ? "" : v.getFechaCreacion().toLocalDate()
+                        valorOTexto(v.getTipoVinculacion()),
+                        valorOTexto(v.getEstado() != null ? v.getEstado() : Voluntario.ESTADO_ACTIVO),
+                        Boolean.TRUE.equals(v.getCopiaCarnetEntregada()),
+                        Boolean.TRUE.equals(v.getActaCompromisoFirmada()),
+                        v.getFechaIngreso() != null
+                                ? v.getFechaIngreso()
+                                : (v.getFechaCreacion() == null ? "" : v.getFechaCreacion().toLocalDate()),
+                        v.getFechaConclusion() == null ? "" : v.getFechaConclusion()
                 ))
                 .toList();
 

@@ -42,7 +42,6 @@ public class DashboardServiceImpl implements DashboardService {
         this.clock = clock;
     }
 
-    // RF-44 Criterio 1: los 4 indicadores clave, más el desglose de tareas por estado para el gráfico
     @Override
     @Transactional(readOnly = true)
     public DashboardMetricsDTO obtenerMetricas() {
@@ -56,15 +55,14 @@ public class DashboardServiceImpl implements DashboardService {
         long turnosProximos = turnoRepository.countByFechaGreaterThanEqualAndEstadoNot(
                 LocalDate.now(clock), "CANCELADO");
 
-        // Bug corregido: antes esto no excluía las asignaciones de tareas ya canceladas/finalizadas
-        // (al revés de asignacionTurnoRepository.countPendientes(), que sí excluye turnos cancelados),
-        // así que una tarea cancelada con una asignación sin responder inflaba este KPI para siempre.
         long asignacionesPendientes = asignacionTareaRepository.countPendientes(Tarea.ESTADOS_TERMINALES)
                 + asignacionTurnoRepository.countPendientes();
 
+        long voluntariosNoActivos = Math.max(0L, totalVoluntarios - voluntariosActivos);
+
         return new DashboardMetricsDTO(
                 voluntariosActivos,
-                totalVoluntarios - voluntariosActivos,
+                voluntariosNoActivos,
                 tareaRepository.contarAbiertas(Tarea.ESTADOS_TERMINALES),
                 tareasPorEstado,
                 turnosProximos,

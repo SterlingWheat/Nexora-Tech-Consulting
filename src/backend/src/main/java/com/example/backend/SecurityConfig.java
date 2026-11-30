@@ -99,6 +99,7 @@ public class SecurityConfig {
                         // Gestión de Voluntarios
                         .requestMatchers(HttpMethod.POST, "/api/voluntarios/*/habilitar-acceso").hasAnyRole("ADMINISTRADOR", "TI")
                         .requestMatchers(HttpMethod.POST, "/api/voluntarios").hasAnyRole("ADMINISTRADOR", "TI", "GESTOR_TAREAS")
+                        .requestMatchers(HttpMethod.PATCH, "/api/voluntarios/*/estado").hasAnyRole("ADMINISTRADOR", "TI")
                         // KAN-26: solo Administrador/TI puede dar de baja o reactivar voluntarios
                         .requestMatchers(HttpMethod.PUT, "/api/voluntarios/*/activar").hasAnyRole("ADMINISTRADOR", "TI")
                         .requestMatchers(HttpMethod.PUT, "/api/voluntarios/*/desactivar").hasAnyRole("ADMINISTRADOR", "TI")

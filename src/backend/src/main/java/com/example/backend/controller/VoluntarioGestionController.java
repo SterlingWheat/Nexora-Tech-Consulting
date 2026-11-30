@@ -1,5 +1,6 @@
 package com.example.backend.controller;
 
+import com.example.backend.dto.CambioEstadoVoluntarioRequestDTO;
 import com.example.backend.dto.HabilidadDTO;
 import com.example.backend.dto.HabilitarAccesoRequestDTO;
 import com.example.backend.dto.HistorialUnificadoResponseDTO;
@@ -53,39 +54,40 @@ public class VoluntarioGestionController {
     @PostMapping
     public ResponseEntity<VoluntarioResponseDTO> registrarVoluntario(@Valid @RequestBody VoluntarioRequestDTO request) {
         Voluntario guardado = voluntarioService.registrarVoluntario(
-                mapearAEntidad(request), 
-                request.getCrearCuenta(), 
+                mapearAEntidadParaRegistro(request),
+                request.getCrearCuenta(),
                 request.getPassword(),
-                request.getHabilidadesIds() // HU2: Habilidades asignadas
+                request.getHabilidadesIds()
         );
         return new ResponseEntity<>(mapearADTO(guardado), HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<VoluntarioResponseDTO> actualizarVoluntario(
-            @PathVariable Integer id, 
+            @PathVariable Integer id,
             @Valid @RequestBody VoluntarioRequestDTO request,
             Authentication authentication) {
         verificarPermiso(id, authentication);
         return ResponseEntity.ok(mapearADTO(voluntarioService.actualizarVoluntario(
-                id, 
-                mapearAEntidad(request), 
-                request.getHabilidadesIds()))); // HU2: Actualización de Habilidades
+                id,
+                mapearAEntidadParaEdicion(request),
+                request.getHabilidadesIds())));
     }
 
-    @PutMapping("/{id}/activar")
-    public ResponseEntity<VoluntarioResponseDTO> activarVoluntario(@PathVariable Integer id) {
-        return ResponseEntity.ok(mapearADTO(voluntarioService.cambiarEstado(id, true)));
-    }
-
-    @PutMapping("/{id}/desactivar")
-    public ResponseEntity<VoluntarioResponseDTO> desactivarVoluntario(@PathVariable Integer id) {
-        return ResponseEntity.ok(mapearADTO(voluntarioService.cambiarEstado(id, false)));
+    @PatchMapping("/{id}/estado")
+    public ResponseEntity<VoluntarioResponseDTO> cambiarEstadoVoluntario(
+            @PathVariable Integer id,
+            @Valid @RequestBody CambioEstadoVoluntarioRequestDTO request) {
+        Voluntario actualizado = voluntarioService.cambiarEstado(
+                id,
+                request.getNuevoEstado(),
+                request.getFechaConclusion());
+        return ResponseEntity.ok(mapearADTO(actualizado));
     }
 
     @PostMapping("/{id}/habilitar-acceso")
     public ResponseEntity<VoluntarioResponseDTO> habilitarAcceso(
-            @PathVariable Integer id, 
+            @PathVariable Integer id,
             @Valid @RequestBody HabilitarAccesoRequestDTO request) {
         Voluntario actualizado = voluntarioService.habilitarAcceso(id, request.getPassword());
         return ResponseEntity.ok(mapearADTO(actualizado));
@@ -99,13 +101,13 @@ public class VoluntarioGestionController {
         return ResponseEntity.ok(voluntarios);
     }
 
-    // KAN-27 y HU2: Se añade el parámetro habilidadId al endpoint de filtrado paginado
     @GetMapping("/filtrar")
     public ResponseEntity<Page<VoluntarioResponseDTO>> filtrarVoluntarios(
             @RequestParam(required = false) String texto,
+            @RequestParam(required = false) String estado,
             @RequestParam(required = false) Boolean activo,
             @RequestParam(required = false) DiaSemana diaSemana,
-            @RequestParam(required = false) Long habilidadId, // HU2: Parámetro de catálogo
+            @RequestParam(required = false) Long habilidadId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "nombre") String sortBy,
@@ -115,7 +117,11 @@ public class VoluntarioGestionController {
         Sort sort = sortDir.equalsIgnoreCase("desc") ? Sort.by(sortBy).descending() : Sort.by(sortBy).ascending();
         Pageable pageable = PageRequest.of(Math.max(page, 0), tamanioSeguro, sort);
 
-        Page<Voluntario> resultado = voluntarioService.buscarVoluntarios(texto, activo, diaSemana, habilidadId, pageable);
+        String estadoEfectivo = (estado != null && !estado.isBlank())
+                ? estado
+                : (activo != null ? (activo ? Voluntario.ESTADO_ACTIVO : Voluntario.ESTADO_INACTIVO) : null);
+
+        Page<Voluntario> resultado = voluntarioService.buscarVoluntarios(texto, estadoEfectivo, diaSemana, habilidadId, pageable);
         return ResponseEntity.ok(resultado.map(this::mapearADTO));
     }
 
@@ -128,17 +134,17 @@ public class VoluntarioGestionController {
     @GetMapping("/{id}")
     public ResponseEntity<?> obtenerPerfilUsuarioDelVoluntario(@PathVariable Integer id, Authentication authentication) {
         Optional<Usuario> usuarioOpt = usuarioRepository.findById(id);
-        
+
         if (usuarioOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         Usuario usuario = usuarioOpt.get();
-        
+
         if (authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_VOLUNTARIO"))) {
-            
+
             String usernameAutenticado = authentication.getName();
-            
+
             if (!usuario.getEmail().equals(usernameAutenticado)) {
                 return ResponseEntity.status(403).body("Acceso denegado: no puedes ver el perfil de otro voluntario.");
             }
@@ -146,7 +152,6 @@ public class VoluntarioGestionController {
         return ResponseEntity.ok(usuario);
     }
 
-    // HU1: Endpoint unificado para consultar el historial de tareas y turnos del voluntario
     @GetMapping("/{id}/historial")
     public ResponseEntity<List<HistorialUnificadoResponseDTO>> obtenerHistorialVoluntario(
             @PathVariable Integer id,
@@ -158,14 +163,38 @@ public class VoluntarioGestionController {
         return ResponseEntity.ok(historial);
     }
 
-    private Voluntario mapearAEntidad(VoluntarioRequestDTO request) {
-        Voluntario v = new Voluntario();
-        v.setNombre(request.getNombre());
-        v.setApellido(request.getApellido());
-        v.setDocumento(request.getDocumento());
-        v.setEmail(request.getEmail());
-        v.setTelefono(request.getTelefono());
-        return v;
+    private Voluntario mapearAEntidadParaRegistro(VoluntarioRequestDTO request) {
+        return Voluntario.builder()
+                .nombre(request.getNombre())
+                .apellido(request.getApellido())
+                .documento(request.getDocumento())
+                .email(request.getEmail())
+                .telefono(request.getTelefono())
+                .institucion(request.getInstitucion())
+                .carreraProfesion(request.getCarrera())
+                .fechaIngreso(request.getFechaIngreso())
+                .fechaConclusion(null)
+                .tipoVinculacion(request.getTipoVinculacion())
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .build();
+    }
+
+    private Voluntario mapearAEntidadParaEdicion(VoluntarioRequestDTO request) {
+        return Voluntario.builder()
+                .nombre(request.getNombre())
+                .apellido(request.getApellido())
+                .documento(request.getDocumento())
+                .email(request.getEmail())
+                .telefono(request.getTelefono())
+                .institucion(request.getInstitucion())
+                .carreraProfesion(request.getCarrera())
+                .fechaIngreso(request.getFechaIngreso())
+                .tipoVinculacion(request.getTipoVinculacion())
+                .copiaCarnetEntregada(request.getCopiaCarnetEntregada())
+                .actaCompromisoFirmada(request.getActaCompromisoFirmada())
+                .build();
     }
 
     private VoluntarioResponseDTO mapearADTO(Voluntario v) {
@@ -177,17 +206,25 @@ public class VoluntarioGestionController {
         dto.setDocumento(v.getDocumento());
         dto.setEmail(v.getEmail());
         dto.setTelefono(v.getTelefono());
-        
-        boolean esActivo = v.getActivo() != null && v.getActivo();
-        if (v.getUsuario() != null && !v.getUsuario().getActivo()) {
+        dto.setInstitucion(v.getInstitucion());
+        dto.setCarrera(v.getCarreraProfesion());
+        dto.setFechaIngreso(v.getFechaIngreso());
+        dto.setFechaConclusion(v.getFechaConclusion());
+        dto.setTipoVinculacion(v.getTipoVinculacion());
+
+        String estadoEfectivo = v.getEstado() != null ? v.getEstado() : Voluntario.ESTADO_ACTIVO;
+        boolean esActivo = Voluntario.ESTADO_ACTIVO.equalsIgnoreCase(estadoEfectivo);
+        if (v.getUsuario() != null && Boolean.FALSE.equals(v.getUsuario().getActivo())) {
             esActivo = false;
         }
+        dto.setEstado(estadoEfectivo);
         dto.setActivo(esActivo);
-        
+
+        dto.setCopiaCarnetEntregada(Boolean.TRUE.equals(v.getCopiaCarnetEntregada()));
+        dto.setActaCompromisoFirmada(Boolean.TRUE.equals(v.getActaCompromisoFirmada()));
         dto.setFechaCreacion(v.getFechaCreacion());
         dto.setFechaModificacion(v.getFechaModificacion());
 
-        // HU2: Mapear la colección de habilidades a DTO
         if (v.getHabilidades() != null && !v.getHabilidades().isEmpty()) {
             dto.setHabilidades(v.getHabilidades().stream()
                     .map(h -> HabilidadDTO.builder()
