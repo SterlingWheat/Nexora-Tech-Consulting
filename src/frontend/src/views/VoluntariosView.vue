@@ -5,7 +5,7 @@
         <span class="vols-etiqueta">PADRÓN DE VOLUNTARIOS</span>
         <h1>Gestión de <em>voluntarios.</em></h1>
         <p>
-          Registra voluntarios, mantén sus datos personales al día y consulta su historial. 
+          Registra voluntarios, mantén sus datos personales e institucionales al día y consulta su historial.
           Habilita su acceso si necesitan ingresar al sistema.
         </p>
       </div>
@@ -14,7 +14,7 @@
         <div class="vols-tarjeta-encabezado">
           <div>
             <h2>Listado de voluntarios</h2>
-            <p>Consulta, edita, filtra por habilidades o habilita cuentas de acceso.</p>
+            <p>Consulta, edita, cambia estados, filtra por habilidades o habilita cuentas de acceso.</p>
           </div>
           <button class="vols-boton-nuevo" @click="irANuevo">Registrar Voluntario</button>
         </div>
@@ -24,7 +24,7 @@
             v-model="texto"
             type="search"
             class="vols-buscador"
-            placeholder="Buscar por nombre, apellido o documento..."
+            placeholder="Buscar por nombre, apellido, carnet, institución o carrera..."
             aria-label="Buscar voluntarios"
           />
 
@@ -46,7 +46,6 @@
             <option v-for="dia in DIAS" :key="dia.valor" :value="dia.valor">Disponible el {{ dia.etiqueta }}</option>
           </select>
 
-          <!-- HU2: Filtro por habilidad -->
           <select v-model="habilidadFiltro" class="vols-filtro-select" aria-label="Filtrar por habilidad">
             <option value="">Cualquier habilidad</option>
             <option v-for="hab in catalogoHabilidades" :key="hab.id" :value="hab.id">
@@ -69,7 +68,8 @@
             <thead>
               <tr>
                 <th>Voluntario</th>
-                <th>Documento</th>
+                <th>Carnet / Vinculación</th>
+                <th>Institución / Carrera</th>
                 <th>Contacto</th>
                 <th>Estado</th>
                 <th>Acciones</th>
@@ -81,7 +81,18 @@
                   <strong>{{ v.nombre }} {{ v.apellido }}</strong>
                   <span v-if="v.idUsuario" class="badge-acceso">Tiene Cuenta</span>
                 </td>
-                <td>{{ v.documento }}</td>
+                <td>
+                  <div class="vols-datos">
+                    <span>{{ v.documento }}</span>
+                    <small>{{ etiquetaVinculacion(v.tipoVinculacion) }}</small>
+                  </div>
+                </td>
+                <td>
+                  <div class="vols-datos">
+                    <span>{{ v.institucion || 'Sin institución' }}</span>
+                    <small>{{ v.carrera || 'Sin carrera' }}</small>
+                  </div>
+                </td>
                 <td>
                   <div class="vols-datos">
                     <span>{{ v.email }}</span>
@@ -89,39 +100,39 @@
                   </div>
                 </td>
                 <td>
-                  <span :class="['vols-badge', v.activo ? 'badge-activo' : 'badge-inactivo']">
-                    {{ v.activo ? 'Activo' : 'Inactivo' }}
-                  </span>
+                  <div class="vols-estado-celda">
+                    <span :class="['vols-badge', claseBadgeEstado(estadoDe(v))]">
+                      {{ etiquetaEstado(estadoDe(v)) }}
+                    </span>
+                    <small v-if="v.fechaConclusion" class="vols-fecha-salida">
+                      Salida: {{ formatearFecha(v.fechaConclusion) }}
+                    </small>
+                  </div>
                 </td>
                 <td>
                   <div class="acciones-celda">
-                    <button class="vols-boton-editar" @click="editar(v.idVoluntario)">Editar</button>
-                    <button class="vols-boton-editar vols-boton-disp" @click="verDisponibilidad(v.idVoluntario)">Disponibilidad</button>
-                    
-                    <!-- HU1: Botón para ver historial -->
-                    <button class="vols-boton-editar vols-boton-historial" @click="abrirModalHistorial(v)">Ver Historial</button>
-                    
-                    <button 
-                      v-if="!v.idUsuario" 
-                      class="vols-boton-editar btn-habilitar" 
-                      @click="abrirModalAcceso(v)"
-                    >
-                      Habilitar acceso
-                    </button>
-                    
-                    <button 
-                      v-if="v.activo" 
-                      class="vols-boton-editar btn-desactivar" 
-                      @click="desactivar(v.idVoluntario)"
-                    >
-                      Desactivar
-                    </button>
+                    <template v-if="estadoDe(v) === 'ACTIVO'">
+                      <button class="vols-boton-editar" @click="editar(v.idVoluntario)">Editar</button>
+                      <button class="vols-boton-editar vols-boton-disp" @click="verDisponibilidad(v.idVoluntario)">Disponibilidad</button>
+                      <button class="vols-boton-editar vols-boton-historial" @click="abrirModalHistorial(v)">Ver Historial</button>
+
+                      <button
+                        v-if="!v.idUsuario"
+                        class="vols-boton-editar btn-habilitar"
+                        @click="abrirModalAcceso(v)"
+                      >
+                        Habilitar acceso
+                      </button>
+                    </template>
+
                     <button
-                      v-else
-                      class="vols-boton-editar btn-activar"
-                      @click="abrirModalActivar(v)"
+                      :class="[
+                        'vols-boton-editar',
+                        estadoDe(v) === 'ACTIVO' ? 'btn-desactivar' : 'btn-activar'
+                      ]"
+                      @click="abrirModalEstado(v)"
                     >
-                      Activar
+                      {{ estadoDe(v) === 'FINALIZADO' ? 'Reactivar / Estado' : 'Cambiar Estado' }}
                     </button>
                   </div>
                 </td>
@@ -144,14 +155,14 @@
       <div class="modal-contenido">
         <h2>Habilitar Acceso</h2>
         <p>Se creará una cuenta con rol VOLUNTARIO para <strong>{{ voluntarioSeleccionado.nombre }}</strong> usando su correo registrado (<strong>{{ voluntarioSeleccionado.email }}</strong>).</p>
-        
+
         <div class="modal-campo">
           <label>Contraseña temporal (Mín. 8 caracteres)</label>
           <input type="password" v-model="passwordTemporal" placeholder="Escribe una contraseña segura" />
         </div>
-        
+
         <div v-if="errorModal" class="modal-error">{{ errorModal }}</div>
-        
+
         <div class="modal-acciones">
           <button class="btn-cancelar" @click="cerrarModal">Cancelar</button>
           <button class="btn-guardar" @click="confirmarAcceso" :disabled="guardandoAcceso || passwordTemporal.length < 8">
@@ -161,32 +172,19 @@
       </div>
     </div>
 
-    <!-- Modal Activar Voluntario -->
-    <div v-if="modalActivarVisible" class="modal-overlay" @click.self="cerrarModalActivar">
-      <div class="modal-contenido">
-        <h2>Activar voluntario</h2>
-        <p>
-          ¿Estás seguro de que deseas activar a
-          <strong>{{ voluntarioParaActivar?.nombre }} {{ voluntarioParaActivar?.apellido }}</strong>?
-          Volverá a estar disponible para asignaciones a tareas y turnos.
-        </p>
+    <!-- Modal Cambiar Estado / Reactivar -->
+    <CambiarEstadoVoluntarioModal
+      :visible="modalEstadoVisible"
+      :voluntario="voluntarioParaEstado"
+      @close="cerrarModalEstado"
+      @estadoCambiado="onEstadoCambiado"
+    />
 
-        <div v-if="errorActivar" class="modal-error">{{ errorActivar }}</div>
-
-        <div class="modal-acciones">
-          <button class="btn-cancelar" @click="cerrarModalActivar" :disabled="activandoConfirmacion">Cancelar</button>
-          <button class="btn-guardar" @click="confirmarActivar" :disabled="activandoConfirmacion">
-            {{ activandoConfirmacion ? 'Activando...' : 'Activar' }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- HU1: Modal de Historial Unificado -->
-    <HistorialVoluntarioModal 
-      :visible="modalHistorialVisible" 
-      :voluntario="voluntarioSeleccionadoHistorial" 
-      @close="cerrarModalHistorial" 
+    <!-- Modal de Historial Unificado -->
+    <HistorialVoluntarioModal
+      :visible="modalHistorialVisible"
+      :voluntario="voluntarioSeleccionadoHistorial"
+      @close="cerrarModalHistorial"
     />
   </section>
 </template>
@@ -198,7 +196,8 @@ import { voluntarioService } from '../services/voluntarioService'
 import { habilidadService } from '../services/habilidadService'
 import { DIAS } from '../services/disponibilidadService'
 import Paginacion from '../components/Paginacion.vue'
-import HistorialVoluntarioModal from '../components/HistorialVoluntarioModal.vue' // HU1
+import CambiarEstadoVoluntarioModal from '../components/CambiarEstadoVoluntarioModal.vue'
+import HistorialVoluntarioModal from '../components/HistorialVoluntarioModal.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -212,12 +211,9 @@ const passwordTemporal = ref('')
 const errorModal = ref('')
 const guardandoAcceso = ref(false)
 
-const modalActivarVisible = ref(false)
-const voluntarioParaActivar = ref(null)
-const errorActivar = ref('')
-const activandoConfirmacion = ref(false)
+const modalEstadoVisible = ref(false)
+const voluntarioParaEstado = ref(null)
 
-// HU1: Modal de historial
 const modalHistorialVisible = ref(false)
 const voluntarioSeleccionadoHistorial = ref(null)
 
@@ -226,15 +222,21 @@ const filtrosEstado = [
   { valor: 'todos', etiqueta: 'Todos' },
   { valor: 'activos', etiqueta: 'Activos' },
   { valor: 'inactivos', etiqueta: 'Inactivos' },
+  { valor: 'finalizados', etiqueta: 'Finalizados' }
 ]
+
+const normalizarQueryEstado = (q) => {
+  const val = String(q || '').toLowerCase()
+  if (val === 'activos' || val === 'activo') return 'activos'
+  if (val === 'inactivos' || val === 'inactivo') return 'inactivos'
+  if (val === 'finalizados' || val === 'finalizado') return 'finalizados'
+  return 'todos'
+}
+
 const texto = ref('')
-// RF-44 (KAN-49) Criterio 2: llegar desde el dashboard con ?estado=activos ya aplica ese filtro
-const filtroEstado = ref(
-  filtrosEstado.some((opcion) => opcion.valor === route.query.estado) ? route.query.estado : 'todos'
-)
+const filtroEstado = ref(normalizarQueryEstado(route.query.estado))
 const diaSemana = ref('')
 
-// HU2: Catalogo de Habilidades para el filtro
 const habilidadFiltro = ref('')
 const catalogoHabilidades = ref([])
 
@@ -246,9 +248,45 @@ const hayFiltrosActivos = computed(() =>
   Boolean(texto.value.trim()) || filtroEstado.value !== 'todos' || Boolean(diaSemana.value) || Boolean(habilidadFiltro.value)
 )
 
-const activoParaFiltro = () => {
-  if (filtroEstado.value === 'activos') return true
-  if (filtroEstado.value === 'inactivos') return false
+const estadoDe = (v) => {
+  if (!v) return 'ACTIVO'
+  if (v.estado) return String(v.estado).toUpperCase()
+  return v.activo ? 'ACTIVO' : 'INACTIVO'
+}
+
+const etiquetaEstado = (estado) => {
+  const est = String(estado || '').toUpperCase()
+  if (est === 'ACTIVO') return 'Activo'
+  if (est === 'INACTIVO') return 'Inactivo'
+  if (est === 'FINALIZADO') return 'Finalizado'
+  return estado || 'Activo'
+}
+
+const claseBadgeEstado = (estado) => {
+  const est = String(estado || '').toUpperCase()
+  if (est === 'ACTIVO') return 'badge-activo'
+  if (est === 'FINALIZADO') return 'badge-finalizado'
+  return 'badge-inactivo'
+}
+
+const etiquetaVinculacion = (tipo) => {
+  const t = String(tipo || '').toUpperCase()
+  if (t === 'PASANTE') return 'Pasante'
+  if (t === 'VOLUNTARIO') return 'Voluntario'
+  return tipo || 'Voluntario'
+}
+
+const formatearFecha = (fechaIso) => {
+  if (!fechaIso) return ''
+  const limpio = String(fechaIso).slice(0, 10)
+  const partes = limpio.split('-')
+  return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : limpio
+}
+
+const estadoParaFiltro = () => {
+  if (filtroEstado.value === 'activos') return 'ACTIVO'
+  if (filtroEstado.value === 'inactivos') return 'INACTIVO'
+  if (filtroEstado.value === 'finalizados') return 'FINALIZADO'
   return null
 }
 
@@ -266,11 +304,11 @@ const cargarVoluntarios = async (page = 0) => {
   try {
     const respuesta = await voluntarioService.buscarVoluntarios({
       texto: texto.value.trim() || undefined,
-      activo: activoParaFiltro(),
+      estado: estadoParaFiltro(),
       diaSemana: diaSemana.value || undefined,
-      habilidadId: habilidadFiltro.value || undefined, // HU2: Añadido al payload
+      habilidadId: habilidadFiltro.value || undefined,
       page,
-      size: PAGE_SIZE,
+      size: PAGE_SIZE
     })
     voluntarios.value = respuesta.content
     paginaActual.value = respuesta.number
@@ -300,7 +338,6 @@ const irANuevo = () => router.push('/voluntarios/nuevo')
 const editar = (id) => router.push(`/voluntarios/editar/${id}`)
 const verDisponibilidad = (id) => router.push(`/voluntarios/${id}/disponibilidad`)
 
-// HU1: Lógica para abrir modal historial
 const abrirModalHistorial = (voluntario) => {
   voluntarioSeleccionadoHistorial.value = voluntario
   modalHistorialVisible.value = true
@@ -329,7 +366,7 @@ const confirmarAcceso = async () => {
     errorModal.value = 'La contraseña debe tener al menos 8 caracteres.'
     return
   }
-  
+
   guardandoAcceso.value = true
   errorModal.value = ''
   try {
@@ -343,43 +380,18 @@ const confirmarAcceso = async () => {
   }
 }
 
-const abrirModalActivar = (voluntario) => {
-  voluntarioParaActivar.value = voluntario
-  errorActivar.value = ''
-  modalActivarVisible.value = true
+const abrirModalEstado = (voluntario) => {
+  voluntarioParaEstado.value = voluntario
+  modalEstadoVisible.value = true
 }
 
-const cerrarModalActivar = () => {
-  if (!activandoConfirmacion.value) {
-    modalActivarVisible.value = false
-  }
+const cerrarModalEstado = () => {
+  modalEstadoVisible.value = false
+  voluntarioParaEstado.value = null
 }
 
-const confirmarActivar = async () => {
-  activandoConfirmacion.value = true
-  errorActivar.value = ''
-  try {
-    await voluntarioService.activarVoluntario(voluntarioParaActivar.value.idVoluntario)
-    modalActivarVisible.value = false
-    await cargarVoluntarios(paginaActual.value)
-  } catch (err) {
-    errorActivar.value = err.message
-  } finally {
-    activandoConfirmacion.value = false
-  }
-}
-
-const desactivar = async (idVoluntario) => {
-  if (!window.confirm('¿Estás seguro de que deseas desactivar a este voluntario? (Esto también desactivará su acceso al sistema)')) return
-  error.value = ''
-  cargando.value = true
-  try {
-    await voluntarioService.desactivarVoluntario(idVoluntario)
-    await cargarVoluntarios(paginaActual.value)
-  } catch (err) {
-    error.value = err.message
-    cargando.value = false
-  }
+const onEstadoCambiado = async () => {
+  await cargarVoluntarios(paginaActual.value)
 }
 </script>
 
@@ -390,7 +402,7 @@ const desactivar = async (idVoluntario) => {
   background: radial-gradient(ellipse at 100% 0%, rgba(241, 205, 183, 0.25), transparent 42%), var(--crema-claro);
 }
 .vols-contenedor {
-  width: min(1150px, 100%);
+  width: min(1220px, 100%);
   margin: auto;
 }
 .vols-encabezado {
@@ -484,10 +496,11 @@ const desactivar = async (idVoluntario) => {
 }
 .vols-filtro-grupo {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .vols-filtro-boton {
-  padding: 8px 18px;
+  padding: 8px 16px;
   border-radius: 30px;
   border: 1px solid var(--salvia-claro);
   background: transparent;
@@ -568,6 +581,16 @@ const desactivar = async (idVoluntario) => {
   font-size: 12px;
 }
 
+.vols-estado-celda {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.vols-fecha-salida {
+  font-size: 11px;
+  color: var(--texto-suave);
+}
+
 .badge-acceso {
   display: block;
   font-size: 10px;
@@ -581,6 +604,7 @@ const desactivar = async (idVoluntario) => {
 }
 .vols-badge {
   display: inline-flex;
+  width: fit-content;
   padding: 8px 13px;
   border-radius: 30px;
   font-size: 11px;
@@ -589,6 +613,7 @@ const desactivar = async (idVoluntario) => {
 }
 .badge-activo { background: #E8F2E5; color: #50704B; }
 .badge-inactivo { background: #FFF0EB; color: #A34D41; }
+.badge-finalizado { background: #EFECE6; color: #5B5247; }
 
 .acciones-celda {
   display: flex;

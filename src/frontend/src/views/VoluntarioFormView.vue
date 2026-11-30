@@ -8,52 +8,128 @@
           <em>voluntario.</em>
         </h1>
         <p class="vol-descripcion">
-          Completa los datos personales y de contacto.
+          Completa los datos personales, institucionales y de contacto.
           <span v-if="!esEdicion">Opcionalmente, puedes crearle una cuenta para que acceda al sistema.</span>
         </p>
 
         <form class="vol-formulario" novalidate @submit.prevent="guardarVoluntario">
-          <div class="vol-campo">
-            <label for="nombre">Nombre *</label>
-            <input
-              id="nombre"
-              v-model="formulario.nombre"
-              type="text"
-              placeholder="Ej: Ana"
-              maxlength="100"
-              :class="{ 'input-invalido': erroresCampo.nombre }"
-              @input="limpiarErrorCampo('nombre')"
-            />
-            <span v-if="erroresCampo.nombre" class="vol-campo-error">{{ erroresCampo.nombre }}</span>
+          <div class="vol-fila">
+            <div class="vol-campo">
+              <label for="nombre">Nombre *</label>
+              <input
+                id="nombre"
+                v-model="formulario.nombre"
+                type="text"
+                placeholder="Ej: Ana"
+                maxlength="100"
+                :class="{ 'input-invalido': erroresCampo.nombre }"
+                @input="limpiarErrorCampo('nombre')"
+              />
+              <span v-if="erroresCampo.nombre" class="vol-campo-error">{{ erroresCampo.nombre }}</span>
+            </div>
+
+            <div class="vol-campo">
+              <label for="apellido">Apellido *</label>
+              <input
+                id="apellido"
+                ref="apellidoInput"
+                v-model="formulario.apellido"
+                type="text"
+                placeholder="Ej: Quispe"
+                maxlength="100"
+                :class="{ 'input-invalido': erroresCampo.apellido }"
+                @input="limpiarErrorCampo('apellido')"
+              />
+              <span v-if="erroresCampo.apellido" class="vol-campo-error">{{ erroresCampo.apellido }}</span>
+            </div>
           </div>
 
-          <div class="vol-campo">
-            <label for="apellido">Apellido *</label>
-            <input
-              id="apellido"
-              ref="apellidoInput"
-              v-model="formulario.apellido"
-              type="text"
-              placeholder="Ej: Quispe"
-              maxlength="100"
-              :class="{ 'input-invalido': erroresCampo.apellido }"
-              @input="limpiarErrorCampo('apellido')"
-            />
-            <span v-if="erroresCampo.apellido" class="vol-campo-error">{{ erroresCampo.apellido }}</span>
+          <div class="vol-fila">
+            <div class="vol-campo">
+              <label for="documento">Carnet de identidad *</label>
+              <input
+                id="documento"
+                v-model="formulario.documento"
+                type="text"
+                placeholder="Ej: 1234567"
+                maxlength="30"
+                :class="{ 'input-invalido': erroresCampo.documento }"
+                @input="limpiarErrorCampo('documento')"
+              />
+              <span v-if="erroresCampo.documento" class="vol-campo-error">{{ erroresCampo.documento }}</span>
+            </div>
+
+            <div class="vol-campo">
+              <label for="tipoVinculacion">Tipo de vinculación institucional *</label>
+              <select
+                id="tipoVinculacion"
+                v-model="formulario.tipoVinculacion"
+                :class="{ 'input-invalido': erroresCampo.tipoVinculacion }"
+                @change="limpiarErrorCampo('tipoVinculacion')"
+              >
+                <option value="VOLUNTARIO">Voluntario</option>
+                <option value="PASANTE">Pasante</option>
+              </select>
+              <span v-if="erroresCampo.tipoVinculacion" class="vol-campo-error">{{ erroresCampo.tipoVinculacion }}</span>
+            </div>
           </div>
 
-          <div class="vol-campo">
-            <label for="documento">Documento de identidad *</label>
-            <input
-              id="documento"
-              v-model="formulario.documento"
-              type="text"
-              placeholder="Ej: 1234567"
-              maxlength="30"
-              :class="{ 'input-invalido': erroresCampo.documento }"
-              @input="limpiarErrorCampo('documento')"
-            />
-            <span v-if="erroresCampo.documento" class="vol-campo-error">{{ erroresCampo.documento }}</span>
+          <div class="vol-fila">
+            <div class="vol-campo">
+              <label for="institucion">Universidad o Instituto *</label>
+              <input
+                id="institucion"
+                v-model="formulario.institucion"
+                type="text"
+                placeholder="Ej: Universidad Católica Boliviana"
+                maxlength="150"
+                :class="{ 'input-invalido': erroresCampo.institucion }"
+                @input="limpiarErrorCampo('institucion')"
+              />
+              <span v-if="erroresCampo.institucion" class="vol-campo-error">{{ erroresCampo.institucion }}</span>
+            </div>
+
+            <div class="vol-campo">
+              <label for="carrera">Carrera *</label>
+              <input
+                id="carrera"
+                v-model="formulario.carrera"
+                type="text"
+                placeholder="Ej: Ingeniería de Sistemas"
+                maxlength="100"
+                :class="{ 'input-invalido': erroresCampo.carrera }"
+                @input="limpiarErrorCampo('carrera')"
+              />
+              <span v-if="erroresCampo.carrera" class="vol-campo-error">{{ erroresCampo.carrera }}</span>
+            </div>
+          </div>
+
+          <div class="vol-fila">
+            <div class="vol-campo">
+              <label for="fechaIngreso">Fecha de ingreso *</label>
+              <input
+                id="fechaIngreso"
+                v-model="formulario.fechaIngreso"
+                type="date"
+                :class="{ 'input-invalido': erroresCampo.fechaIngreso }"
+                @change="limpiarErrorCampo('fechaIngreso')"
+              />
+              <span v-if="erroresCampo.fechaIngreso" class="vol-campo-error">{{ erroresCampo.fechaIngreso }}</span>
+            </div>
+
+            <div class="vol-campo">
+              <label for="telefono">Teléfono</label>
+              <input
+                id="telefono"
+                v-model="formulario.telefono"
+                type="tel"
+                placeholder="Ej: 70012345"
+                maxlength="20"
+                :class="{ 'input-invalido': erroresCampo.telefono }"
+                @input="limpiarErrorCampo('telefono')"
+              />
+              <span v-if="erroresCampo.telefono" class="vol-campo-error">{{ erroresCampo.telefono }}</span>
+            </div>
           </div>
 
           <div class="vol-campo">
@@ -70,18 +146,34 @@
             <span v-if="erroresCampo.email" class="vol-campo-error">{{ erroresCampo.email }}</span>
           </div>
 
-          <div class="vol-campo">
-            <label for="telefono">Teléfono</label>
-            <input
-              id="telefono"
-              v-model="formulario.telefono"
-              type="tel"
-              placeholder="Ej: 70012345"
-              maxlength="20"
-              :class="{ 'input-invalido': erroresCampo.telefono }"
-              @input="limpiarErrorCampo('telefono')"
-            />
-            <span v-if="erroresCampo.telefono" class="vol-campo-error">{{ erroresCampo.telefono }}</span>
+          <!-- Documentación entregada (disponible al editar el perfil) -->
+          <div v-if="esEdicion" class="vol-campo">
+            <label>Documentación de respaldo</label>
+            <div class="vol-documentos-grid">
+              <label class="vol-documento-item">
+                <input
+                  id="copiaCarnetEntregada"
+                  type="checkbox"
+                  v-model="formulario.copiaCarnetEntregada"
+                />
+                <div class="vol-habilidad-texto">
+                  <strong>Entregó copia de carnet de identidad</strong>
+                  <small>Documento físico o digital verificado</small>
+                </div>
+              </label>
+
+              <label class="vol-documento-item">
+                <input
+                  id="actaCompromisoFirmada"
+                  type="checkbox"
+                  v-model="formulario.actaCompromisoFirmada"
+                />
+                <div class="vol-habilidad-texto">
+                  <strong>Firmó acta de compromiso</strong>
+                  <small>Acuerdo institucional firmado por el voluntario/pasante</small>
+                </div>
+              </label>
+            </div>
           </div>
 
           <!-- HU2: Selector de Habilidades -->
@@ -155,8 +247,12 @@ const error = ref('')
 const apellidoInput = ref(null)
 const erroresCampo = ref({})
 
-// HU2: Catálogo de habilidades
 const habilidadesDisponibles = ref([])
+
+const fechaHoyLocal = () => {
+  const hoy = new Date()
+  return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`
+}
 
 const formulario = ref({
   nombre: '',
@@ -164,6 +260,12 @@ const formulario = ref({
   documento: '',
   email: '',
   telefono: '',
+  institucion: '',
+  carrera: '',
+  fechaIngreso: fechaHoyLocal(),
+  tipoVinculacion: 'VOLUNTARIO',
+  copiaCarnetEntregada: false,
+  actaCompromisoFirmada: false,
   crearCuenta: false,
   password: '',
   habilidadesIds: []
@@ -187,7 +289,13 @@ const validar = () => {
 
   if (!(f.nombre ?? '').trim()) nuevosErrores.nombre = 'El nombre es obligatorio'
   if (!(f.apellido ?? '').trim()) nuevosErrores.apellido = 'Se necesita un apellido'
-  if (!(f.documento ?? '').trim()) nuevosErrores.documento = 'El documento es obligatorio'
+  if (!(f.documento ?? '').trim()) nuevosErrores.documento = 'El carnet de identidad es obligatorio'
+  if (!(f.institucion ?? '').trim()) nuevosErrores.institucion = 'La universidad o instituto es obligatoria'
+  if (!(f.carrera ?? '').trim()) nuevosErrores.carrera = 'La carrera es obligatoria'
+  if (!(f.fechaIngreso ?? '').trim()) nuevosErrores.fechaIngreso = 'La fecha de ingreso es obligatoria'
+  if (!['VOLUNTARIO', 'PASANTE'].includes(String(f.tipoVinculacion || '').toUpperCase())) {
+    nuevosErrores.tipoVinculacion = 'Selecciona un tipo de vinculación válido'
+  }
 
   const email = (f.email ?? '').trim()
   if (!email) {
@@ -213,8 +321,7 @@ const validar = () => {
     apellidoInput.value?.focus()
   }
 
-  const primerError = Object.values(nuevosErrores)[0] || ''
-  return primerError
+  return Object.values(nuevosErrores)[0] || ''
 }
 
 onMounted(async () => {
@@ -234,6 +341,12 @@ onMounted(async () => {
       documento: v.documento ?? '',
       email: v.email ?? '',
       telefono: v.telefono ?? '',
+      institucion: v.institucion ?? '',
+      carrera: v.carrera ?? '',
+      fechaIngreso: v.fechaIngreso ? String(v.fechaIngreso).slice(0, 10) : fechaHoyLocal(),
+      tipoVinculacion: v.tipoVinculacion ?? 'VOLUNTARIO',
+      copiaCarnetEntregada: Boolean(v.copiaCarnetEntregada),
+      actaCompromisoFirmada: Boolean(v.actaCompromisoFirmada),
       crearCuenta: false,
       password: '',
       habilidadesIds: v.habilidades ? v.habilidades.map(h => h.id) : []
@@ -255,10 +368,16 @@ const guardarVoluntario = async () => {
       documento: (formulario.value.documento ?? '').trim(),
       email: (formulario.value.email ?? '').trim(),
       telefono: (formulario.value.telefono ?? '').trim(),
+      institucion: (formulario.value.institucion ?? '').trim(),
+      carrera: (formulario.value.carrera ?? '').trim(),
+      fechaIngreso: formulario.value.fechaIngreso,
+      tipoVinculacion: formulario.value.tipoVinculacion,
       habilidadesIds: formulario.value.habilidadesIds
     }
 
     if (esEdicion.value) {
+      payload.copiaCarnetEntregada = Boolean(formulario.value.copiaCarnetEntregada)
+      payload.actaCompromisoFirmada = Boolean(formulario.value.actaCompromisoFirmada)
       await voluntarioService.actualizarVoluntario(route.params.id, payload)
     } else {
       payload.crearCuenta = formulario.value.crearCuenta
@@ -291,7 +410,7 @@ const volver = () => {
   background: var(--crema-claro);
 }
 .vol-contenedor {
-  width: min(650px, 100%);
+  width: min(740px, 100%);
   background: white;
   border-radius: 30px;
   box-shadow: 0 20px 60px rgba(81, 72, 62, 0.07);
@@ -331,6 +450,11 @@ const volver = () => {
   gap: 23px;
   margin-top: 35px;
 }
+.vol-fila {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
 .vol-campo {
   display: flex;
   flex-direction: column;
@@ -344,7 +468,9 @@ const volver = () => {
 .vol-campo input[type="text"],
 .vol-campo input[type="email"],
 .vol-campo input[type="password"],
-.vol-campo input[type="tel"] {
+.vol-campo input[type="tel"],
+.vol-campo input[type="date"],
+.vol-campo select {
   width: 100%;
   box-sizing: border-box;
   padding: 15px 17px;
@@ -357,10 +483,12 @@ const volver = () => {
   font-family: inherit;
   transition: border-color 0.2s, background 0.2s;
 }
-.vol-campo input:focus {
+.vol-campo input:focus,
+.vol-campo select:focus {
   border-color: var(--salvia);
 }
-.vol-campo input.input-invalido {
+.vol-campo input.input-invalido,
+.vol-campo select.input-invalido {
   border-color: #d96b5c;
   background: #fff7f5;
 }
@@ -370,7 +498,6 @@ const volver = () => {
   font-weight: 600;
 }
 
-/* HU2: Grid de Habilidades */
 .vol-info-habilidades {
   font-size: 12px;
   color: var(--texto-suave);
@@ -379,13 +506,15 @@ const volver = () => {
   border-radius: 10px;
   border: 1px dashed #ccc;
 }
-.vol-habilidades-grid {
+.vol-habilidades-grid,
+.vol-documentos-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px;
   margin-top: 5px;
 }
-.vol-habilidad-item {
+.vol-habilidad-item,
+.vol-documento-item {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -396,10 +525,12 @@ const volver = () => {
   cursor: pointer;
   transition: border-color 0.2s;
 }
-.vol-habilidad-item:hover {
+.vol-habilidad-item:hover,
+.vol-documento-item:hover {
   border-color: var(--salvia-claro);
 }
-.vol-habilidad-item input {
+.vol-habilidad-item input,
+.vol-documento-item input {
   margin-top: 2px;
   cursor: pointer;
 }
@@ -482,5 +613,14 @@ const volver = () => {
 }
 .vol-volver:hover {
   color: var(--verde-oscuro);
+}
+
+@media (max-width: 640px) {
+  .vol-formulario-contenedor {
+    padding: 40px 24px;
+  }
+  .vol-fila {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

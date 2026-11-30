@@ -2,7 +2,7 @@
   <section class="perfil-pagina">
     <div class="perfil-tarjeta">
       <RouterLink v-if="esPerfilDeOtro" to="/usuarios" class="perfil-volver">
-        ← Volver a voluntarios
+        ← Volver a usuarios
       </RouterLink>
       <span class="perfil-etiqueta">PERFIL DE VOLUNTARIO</span>
       <h1>{{ usuario?.nombre || 'Mi perfil' }}</h1>
@@ -11,9 +11,24 @@
       <p v-else-if="error" class="perfil-error" role="alert">{{ error }}</p>
       <dl v-else-if="usuario" class="perfil-datos">
         <div><dt>Nombre</dt><dd>{{ usuario.nombre }}</dd></div>
+        <div v-if="usuario.documento !== undefined"><dt>Carnet de identidad</dt><dd>{{ usuario.documento || 'No registrado' }}</dd></div>
         <div><dt>Correo electrónico</dt><dd>{{ usuario.email }}</dd></div>
-        <div><dt>Rol</dt><dd>{{ rolLegible(usuario.rol) }}</dd></div>
-        <div><dt>Estado</dt><dd>{{ usuario.activo ? 'Activo' : 'Inactivo' }}</dd></div>
+        <div v-if="usuario.telefono !== undefined"><dt>Teléfono</dt><dd>{{ usuario.telefono || 'Sin teléfono' }}</dd></div>
+        <div v-if="usuario.institucion !== undefined"><dt>Universidad o Instituto</dt><dd>{{ usuario.institucion || 'No registrada' }}</dd></div>
+        <div v-if="usuario.carrera !== undefined"><dt>Carrera</dt><dd>{{ usuario.carrera || 'No registrada' }}</dd></div>
+        <div v-if="usuario.tipoVinculacion !== undefined"><dt>Tipo de vinculación</dt><dd>{{ vinculacionLegible(usuario.tipoVinculacion) }}</dd></div>
+        <div v-if="usuario.fechaIngreso !== undefined"><dt>Fecha de ingreso</dt><dd>{{ fechaLegible(usuario.fechaIngreso) }}</dd></div>
+        <div v-if="usuario.fechaConclusion"><dt>Fecha de conclusión</dt><dd>{{ fechaLegible(usuario.fechaConclusion) }}</dd></div>
+        <div v-if="usuario.copiaCarnetEntregada !== undefined">
+          <dt>Copia de carnet de identidad</dt>
+          <dd>{{ usuario.copiaCarnetEntregada ? 'Entregada' : 'No entregada' }}</dd>
+        </div>
+        <div v-if="usuario.actaCompromisoFirmada !== undefined">
+          <dt>Acta de compromiso</dt>
+          <dd>{{ usuario.actaCompromisoFirmada ? 'Firmada' : 'Pendiente de firma' }}</dd>
+        </div>
+        <div v-if="usuario.rol !== undefined"><dt>Rol</dt><dd>{{ rolLegible(usuario.rol) }}</dd></div>
+        <div><dt>Estado</dt><dd>{{ estadoLegible(usuario) }}</dd></div>
         <div><dt>Fecha de registro</dt><dd>{{ fechaLegible(usuario.fechaCreacion) }}</dd></div>
       </dl>
     </div>
@@ -52,8 +67,29 @@ const rolLegible = (rol) => ({
   VOLUNTARIO: 'Voluntario'
 }[rol] || rol)
 
+const vinculacionLegible = (tipo) => ({
+  VOLUNTARIO: 'Voluntario',
+  PASANTE: 'Pasante'
+}[String(tipo || '').toUpperCase()] || tipo || 'No especificado')
+
+const estadoLegible = (u) => {
+  if (u?.estado) {
+    const est = String(u.estado).toUpperCase()
+    if (est === 'ACTIVO') return 'Activo'
+    if (est === 'INACTIVO') return 'Inactivo'
+    if (est === 'FINALIZADO') return 'Finalizado'
+    return u.estado
+  }
+  return u?.activo ? 'Activo' : 'Inactivo'
+}
+
 const fechaLegible = (fecha) => {
   if (!fecha) return 'No disponible'
+  const limpio = String(fecha).slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpio)) {
+    const [anio, mes, dia] = limpio.split('-').map(Number)
+    return new Date(anio, mes - 1, dia).toLocaleDateString()
+  }
   const date = new Date(fecha)
   return Number.isNaN(date.getTime()) ? 'No disponible' : date.toLocaleDateString()
 }

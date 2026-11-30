@@ -10,11 +10,22 @@ export const voluntarioService = {
   },
 
   registrarVoluntario(voluntario) {
-    return request('/voluntarios', { method: 'POST', body: voluntario, mensajeError: 'Error al registrar el voluntario' });
+    const payload = { ...voluntario };
+    delete payload.fechaConclusion;
+    delete payload.fecha_conclusion;
+    return request('/voluntarios', {
+      method: 'POST',
+      body: payload,
+      mensajeError: 'Error al registrar el voluntario'
+    });
   },
 
   actualizarVoluntario(id, voluntario) {
-    return request(`/voluntarios/${id}`, { method: 'PUT', body: voluntario, mensajeError: 'Error al actualizar el voluntario' });
+    return request(`/voluntarios/${id}`, {
+      method: 'PUT',
+      body: voluntario,
+      mensajeError: 'Error al actualizar el voluntario'
+    });
   },
 
   habilitarAcceso(idVoluntario, password) {
@@ -25,25 +36,23 @@ export const voluntarioService = {
     });
   },
 
-  activarVoluntario(id) {
-    return request(`/voluntarios/${id}/activar`, { 
-      method: 'PUT', 
-      mensajeError: 'Error al activar el voluntario' 
+  cambiarEstado(id, { nuevoEstado, fechaConclusion = null } = {}) {
+    return request(`/voluntarios/${id}/estado`, {
+      method: 'PATCH',
+      body: {
+        nuevoEstado,
+        fechaConclusion: nuevoEstado === 'FINALIZADO' ? fechaConclusion : null
+      },
+      mensajeError: 'Error al cambiar el estado del voluntario'
     });
   },
 
-  desactivarVoluntario(id) {
-    return request(`/voluntarios/${id}/desactivar`, {
-      method: 'PUT',
-      mensajeError: 'Error al desactivar el voluntario'
-    });
-  },
-
-  // HU2: Se añade 'habilidadId' a los parámetros de búsqueda
-  buscarVoluntarios({ texto, activo, diaSemana, habilidadId, page = 0, size = 10 } = {}) {
+  buscarVoluntarios({ texto, estado, activo, diaSemana, habilidadId, page = 0, size = 10 } = {}) {
     const query = new URLSearchParams({ page, size });
     if (texto) query.set('texto', texto);
-    if (activo !== null && activo !== undefined) query.set('activo', activo);
+
+    const estadoEfectivo = estado || (activo === true ? 'ACTIVO' : activo === false ? 'INACTIVO' : null);
+    if (estadoEfectivo) query.set('estado', String(estadoEfectivo).toUpperCase());
     if (diaSemana) query.set('diaSemana', diaSemana);
     if (habilidadId) query.set('habilidadId', habilidadId);
 
@@ -52,17 +61,16 @@ export const voluntarioService = {
     });
   },
 
-  // HU1: Nuevo método para consultar el historial unificado de tareas y turnos
   obtenerHistorial(idVoluntario, fechaDesde, fechaHasta) {
     const query = new URLSearchParams();
     if (fechaDesde) query.set('desde', fechaDesde);
     if (fechaHasta) query.set('hasta', fechaHasta);
-    
+
     const queryString = query.toString();
-    const url = queryString 
-      ? `/voluntarios/${idVoluntario}/historial?${queryString}` 
+    const url = queryString
+      ? `/voluntarios/${idVoluntario}/historial?${queryString}`
       : `/voluntarios/${idVoluntario}/historial`;
-      
+
     return request(url, {
       mensajeError: 'Error al cargar el historial del voluntario.'
     });

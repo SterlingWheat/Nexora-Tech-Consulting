@@ -126,9 +126,21 @@ const exportar = async (formato) => {
   }
 }
 
+const ETIQUETAS_TEXTO = {
+  ACTIVO: 'Activo',
+  INACTIVO: 'Inactivo',
+  FINALIZADO: 'Finalizado',
+  VOLUNTARIO: 'Voluntario',
+  PASANTE: 'Pasante'
+}
+
 const formatearCelda = (valor) => {
   if (typeof valor === 'boolean') return valor ? 'Sí' : 'No'
   if (valor === null || valor === undefined || valor === '') return '—'
+  if (typeof valor === 'string') {
+    const clave = valor.trim().toUpperCase()
+    if (ETIQUETAS_TEXTO[clave]) return ETIQUETAS_TEXTO[clave]
+  }
   return valor
 }
 
@@ -136,14 +148,13 @@ onMounted(() => cargarReporte(tipoSeleccionado.value))
 </script>
 
 <style scoped>
-/* Reutilizando estilos base del sistema */
 .vols-pagina {
   min-height: calc(100vh - 94px);
   padding: 75px 24px 100px;
   background: radial-gradient(ellipse at 100% 0%, rgba(241, 205, 183, 0.25), transparent 42%), var(--crema-claro);
 }
 .vols-contenedor {
-  width: min(1000px, 100%);
+  width: min(1150px, 100%);
   margin: auto;
 }
 .vols-encabezado {
