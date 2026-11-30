@@ -76,6 +76,15 @@
             Logs TI
           </RouterLink>
 
+          <!-- Enlace HU2: Parámetros Técnicos y Credenciales (Solo Personal TI) -->
+          <RouterLink
+            v-if="authStore.rol === 'TI'"
+            to="/configuracion-ti"
+            class="nav-btn"
+          >
+            Configuración TI
+          </RouterLink>
+
           <RouterLink to="/perfil" class="nav-btn">Mi perfil</RouterLink>
 
           <div class="nav-acciones">

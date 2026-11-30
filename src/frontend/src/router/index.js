@@ -163,6 +163,13 @@ const routes = [
     name: 'logs-ti',
     component: () => import('../views/LogsTIView.vue'),
     meta: { requiresAuth: true, roles: ['TI'] }
+  },
+  // HU2: Gestión de parámetros técnicos y credenciales (solo para personal TI)
+  {
+    path: '/configuracion-ti',
+    name: 'configuracion-ti',
+    component: () => import('../views/ConfiguracionTIView.vue'),
+    meta: { requiresAuth: true, roles: ['TI'] }
   }
 ]
 
