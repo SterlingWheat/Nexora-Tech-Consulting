@@ -10,17 +10,9 @@
       </header>
 
       <div v-if="cargando" class="modal-mensaje">Cargando asignaciones...</div>
-      
+
       <div v-else>
         <p v-if="error" class="modal-error" role="alert">{{ error }}</p>
-        
-        <!-- KAN-31 Criterio 3: avisos de disponibilidad -->
-        <div v-if="advertencias.length" class="modal-aviso" role="status">
-          <span aria-hidden="true">💡</span>
-          <ul>
-            <li v-for="a in advertencias" :key="a">{{ a }}</li>
-          </ul>
-        </div>
 
         <section v-if="turno?.estado !== 'CANCELADO' && !turnoIniciado" class="asignacion-nueva">
           <h3>Asignar voluntarios</h3>
@@ -59,9 +51,8 @@
                 <strong>{{ asignacion.nombreVoluntario }}</strong>
                 <small :class="claseEstado(asignacion.estado)">{{ asignacion.estado || 'Pendiente' }}</small>
               </span>
-              
+
               <div class="acciones-asignacion" v-if="turno?.estado !== 'CANCELADO' && estaVigente(asignacion)">
-                <!-- HU2 Criterio 1: Confirmar asignación -->
                 <button
                   v-if="(asignacion.estado || 'Pendiente') === 'Pendiente'"
                   class="btn-confirmar-asignacion"
@@ -71,8 +62,7 @@
                 >
                   Confirmar
                 </button>
-                
-                <!-- HU2 Criterio 3: Impide cancelar si el turno ya inició -->
+
                 <button
                   class="btn-cancelar-asignacion"
                   type="button"
@@ -112,9 +102,7 @@ const seleccionados = ref([])
 const cargando = ref(false)
 const guardando = ref(false)
 const error = ref('')
-const advertencias = ref([])
 
-// HU2 Criterio 3: Determina si el turno ya ha iniciado según fecha y hora local
 const turnoIniciado = computed(() => {
   if (!props.turno) return false
   const ahora = new Date()
@@ -132,7 +120,6 @@ const voluntariosDisponibles = computed(() => voluntarios.value.filter(voluntari
   voluntario.activo && !activosAsignados.value.has(voluntario.idVoluntario)
 ))
 
-// Se añade immediate: true para asegurar la carga independientemente de cómo se monte
 watch(
   () => props.visible,
   (visible) => {
@@ -156,8 +143,7 @@ async function cargar() {
   if (!props.turno) return
   cargando.value = true
   error.value = ''
-  advertencias.value = []
-  
+
   try {
     const [historial, listaVoluntarios] = await Promise.all([
       turnoService.obtenerAsignaciones(props.turno.idTurno),
@@ -177,12 +163,11 @@ async function asignar() {
   if (seleccionados.value.length === 0 || !props.turno) return
   guardando.value = true
   error.value = ''
-  
+
   try {
-    const respuesta = await turnoService.asignarVoluntarios(props.turno.idTurno, seleccionados.value)
+    await turnoService.asignarVoluntarios(props.turno.idTurno, seleccionados.value)
     seleccionados.value = []
     await cargar()
-    advertencias.value = respuesta?.advertencias || []
     emit('updated')
   } catch (err) {
     error.value = err.message
@@ -211,7 +196,7 @@ async function cancelar(asignacion) {
     return
   }
   if (!window.confirm(`¿Cancelar la asignación de ${asignacion.nombreVoluntario}?`)) return
-  
+
   guardando.value = true
   error.value = ''
   try {
@@ -309,23 +294,6 @@ function cerrar() {
 .modal-error {
   color: #a34d41;
   font-size: 13px;
-}
-.modal-aviso {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  padding: 14px 17px;
-  margin-top: 10px;
-  border-radius: 12px;
-  font-size: 12px;
-  line-height: 1.5;
-  border: 1px solid var(--durazno);
-  background: #FFF7EE;
-  color: #8A5A36;
-}
-.modal-aviso ul {
-  margin: 0;
-  padding-left: 16px;
 }
 .acciones-asignacion {
   display: flex;

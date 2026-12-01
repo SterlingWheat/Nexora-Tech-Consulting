@@ -61,7 +61,6 @@ const routes = [
     component: () => import('../views/NotificationTemplatesView.vue'),
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] }
   },
-  // HU2: Nueva ruta para gestionar el catálogo de habilidades
   {
     path: '/habilidades',
     name: 'habilidades',
@@ -108,22 +107,23 @@ const routes = [
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'] }
   },
   {
-    path: '/voluntarios/:id/disponibilidad',
-    name: 'disponibilidad-voluntario',
-    component: () => import('../views/DisponibilidadView.vue'),
-    meta: { requiresAuth: true }
+    path: '/voluntarios/:id/horarios',
+    name: 'horarios-voluntario',
+    component: () => import('../views/HorariosVoluntarioView.vue'),
+    props: true,
+    meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'] }
+  },
+  {
+    path: '/calendario-horarios',
+    name: 'calendario-horarios',
+    component: () => import('../views/CalendarioHorariosView.vue'),
+    meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'] }
   },
   {
     path: '/turnos',
     name: 'turnos',
     component: () => import('../views/TurnosView.vue'),
     meta: { requiresAuth: true }
-  },
-  {
-    path: '/calendario-disponibilidad',
-    name: 'calendario-disponibilidad',
-    component: () => import('../views/CalendarioDisponibilidadView.vue'),
-    meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'] }
   },
   {
     path: '/turnos/calendario',
@@ -143,28 +143,24 @@ const routes = [
     component: () => import('../views/TurnoFormView.vue'),
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'GESTOR_TAREAS'] }
   },
-  // RF-45/46/47 (KAN-56/58): reportes de voluntarios, tareas y turnos, y su exportación a PDF y Excel
   {
     path: '/reportes',
     name: 'reportes',
     component: () => import('../views/ReportesView.vue'),
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] }
   },
-  // HU1: Registro de Auditoría (solo para Administrador)
   {
     path: '/auditoria',
     name: 'auditoria',
     component: () => import('../views/AuditoriaView.vue'),
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR'] }
   },
-  // HU2: Visor de Logs Operativos (solo para personal TI)
   {
     path: '/logs-ti',
     name: 'logs-ti',
     component: () => import('../views/LogsTIView.vue'),
     meta: { requiresAuth: true, roles: ['TI'] }
   },
-  // HU2: Gestión de parámetros técnicos y credenciales (solo para personal TI)
   {
     path: '/configuracion-ti',
     name: 'configuracion-ti',

@@ -15,8 +15,8 @@
           <RouterLink to="/tareas" class="nav-btn">Listado de Tareas</RouterLink>
           <RouterLink to="/turnos" class="nav-btn">Turnos</RouterLink>
 
-          <RouterLink v-if="puedeVerCalendario" to="/calendario-disponibilidad" class="nav-btn">
-            Calendario
+          <RouterLink v-if="puedeVerCalendario" to="/calendario-horarios" class="nav-btn">
+            Calendario de horarios
           </RouterLink>
 
           <RouterLink v-if="puedeGestionarTareas" to="/turnos/calendario" class="nav-btn">
@@ -173,16 +173,16 @@ body {
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--crema);
-  padding: 12px 24px;
+  padding: 10px 16px;
 }
 
 .cabecera-contenedor {
-  width: min(1360px, 100%);
+  width: min(1480px, 100%);
   margin: 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
 }
 
 .logo-link {
@@ -195,32 +195,31 @@ body {
 }
 
 .logo-link strong {
-  font-size: 18px;
+  font-size: 17px;
   line-height: 1.2;
   color: var(--verde-oscuro);
 }
 
 .logo-link small {
-  font-size: 11px;
+  font-size: 10px;
   color: var(--texto-suave);
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 2px;
   flex-wrap: nowrap;
-  overflow-x: auto; /* Permite deslizar si hay muchos enlaces en pantallas pequeñas */
 }
 
 .nav-btn {
   text-decoration: none;
   color: var(--texto);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 8px 12px;
+  padding: 7px 9px;
   border-radius: 20px;
   white-space: nowrap;
   transition: background 0.2s, color 0.2s;
@@ -238,19 +237,20 @@ body {
 .nav-acciones {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-left: 8px;
-  padding-left: 12px;
+  gap: 6px;
+  margin-left: 6px;
+  padding-left: 10px;
   border-left: 1px solid var(--crema);
+  flex-shrink: 0;
 }
 
 .nav-btn-nuevo {
   text-decoration: none;
   background: var(--verde-oscuro);
   color: white;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 8px 16px;
+  padding: 7px 14px;
   border-radius: 20px;
   white-space: nowrap;
   transition: opacity 0.2s, transform 0.15s;
@@ -266,9 +266,9 @@ body {
   background: var(--crema-claro);
   color: var(--texto);
   font: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 7px 14px;
+  padding: 6px 12px;
   border-radius: 20px;
   white-space: nowrap;
   cursor: pointer;
@@ -281,9 +281,14 @@ body {
   color: #a34d41;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1280px) {
+  .cabecera-contenedor {
+    flex-wrap: wrap;
+  }
+
   .nav-links {
     flex-wrap: wrap;
+    justify-content: flex-start;
   }
 
   .nav-acciones {

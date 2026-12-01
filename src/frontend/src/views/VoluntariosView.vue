@@ -41,9 +41,11 @@
             </button>
           </div>
 
-          <select v-model="diaSemana" class="vols-filtro-select" aria-label="Filtrar por día de disponibilidad">
-            <option value="">Cualquier disponibilidad</option>
-            <option v-for="dia in DIAS" :key="dia.valor" :value="dia.valor">Disponible el {{ dia.etiqueta }}</option>
+          <select v-model="diaSemana" class="vols-filtro-select" aria-label="Filtrar por día de horario">
+            <option value="">Cualquier día</option>
+            <option v-for="dia in DIAS_SEMANA" :key="dia.valor" :value="dia.valor">
+              Horario el {{ dia.etiqueta }}
+            </option>
           </select>
 
           <select v-model="habilidadFiltro" class="vols-filtro-select" aria-label="Filtrar por habilidad">
@@ -113,7 +115,7 @@
                   <div class="acciones-celda">
                     <template v-if="estadoDe(v) === 'ACTIVO'">
                       <button class="vols-boton-editar" @click="editar(v.idVoluntario)">Editar</button>
-                      <button class="vols-boton-editar vols-boton-disp" @click="verDisponibilidad(v.idVoluntario)">Disponibilidad</button>
+                      <button class="vols-boton-editar vols-boton-disp" @click="verHorarios(v.idVoluntario)">Horarios</button>
                       <button class="vols-boton-editar vols-boton-historial" @click="abrirModalHistorial(v)">Ver Historial</button>
 
                       <button
@@ -194,7 +196,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { voluntarioService } from '../services/voluntarioService'
 import { habilidadService } from '../services/habilidadService'
-import { DIAS } from '../services/disponibilidadService'
+import { DIAS_SEMANA } from '../services/horarioService'
 import Paginacion from '../components/Paginacion.vue'
 import CambiarEstadoVoluntarioModal from '../components/CambiarEstadoVoluntarioModal.vue'
 import HistorialVoluntarioModal from '../components/HistorialVoluntarioModal.vue'
@@ -336,7 +338,7 @@ onMounted(async () => {
 
 const irANuevo = () => router.push('/voluntarios/nuevo')
 const editar = (id) => router.push(`/voluntarios/editar/${id}`)
-const verDisponibilidad = (id) => router.push(`/voluntarios/${id}/disponibilidad`)
+const verHorarios = (id) => router.push(`/voluntarios/${id}/horarios`)
 
 const abrirModalHistorial = (voluntario) => {
   voluntarioSeleccionadoHistorial.value = voluntario
