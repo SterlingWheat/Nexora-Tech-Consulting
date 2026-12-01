@@ -23,31 +23,31 @@ public interface VoluntarioRepository extends JpaRepository<Voluntario, Integer>
     // Permite encontrar al voluntario que corresponde a un ID de usuario para sincronizar el estado
     Optional<Voluntario> findByUsuarioIdUsuario(Integer idUsuario);
 
-    // KAN-27, HU2 y ampliación de estados: búsqueda con soporte para texto, estado, día y habilidad
+    // Búsqueda con soporte para texto, estado, día de horario activo y habilidad
     @Query("""
         SELECT DISTINCT v
         FROM Voluntario v
-        LEFT JOIN Disponibilidad d ON d.voluntario.idVoluntario = v.idVoluntario
-        LEFT JOIN v.habilidades h
+        LEFT JOIN HorarioVoluntario h ON h.voluntario.idVoluntario = v.idVoluntario
+        LEFT JOIN v.habilidades hab
         WHERE (:texto IS NULL
                OR LOWER(v.nombre) LIKE LOWER(CONCAT('%', CAST(:texto AS string), '%'))
                OR LOWER(v.apellido) LIKE LOWER(CONCAT('%', CAST(:texto AS string), '%'))
                OR LOWER(v.documento) LIKE LOWER(CONCAT('%', CAST(:texto AS string), '%'))
                OR LOWER(v.institucion) LIKE LOWER(CONCAT('%', CAST(:texto AS string), '%'))
                OR LOWER(v.carreraProfesion) LIKE LOWER(CONCAT('%', CAST(:texto AS string), '%')))
-          AND (:estado IS NULL OR v.estado = :estado)
-          AND (:diaSemana IS NULL OR d.diaSemana = :diaSemana)
-          AND (:habilidadId IS NULL OR h.id = :habilidadId)
+          AND (CAST(:estado AS string) IS NULL OR UPPER(v.estado) = UPPER(CAST(:estado AS string)))
+          AND (:diaSemana IS NULL OR (h.diaSemana = :diaSemana AND h.activo = TRUE))
+          AND (:habilidadId IS NULL OR hab.id = :habilidadId)
         """)
-       Page<Voluntario> buscarVoluntarios(
-              @Param("texto") String texto,
-              @Param("estado") String estado,
-              @Param("diaSemana") DiaSemana diaSemana,
-              @Param("habilidadId") Long habilidadId,
-              Pageable pageable);
+    Page<Voluntario> buscarVoluntarios(
+            @Param("texto") String texto,
+            @Param("estado") String estado,
+            @Param("diaSemana") DiaSemana diaSemana,
+            @Param("habilidadId") Long habilidadId,
+            Pageable pageable);
 
     // RF-44 (KAN-49): activos reales con estado ACTIVO y cuenta activa (si tiene usuario asociado)
     @Query("SELECT COUNT(v) FROM Voluntario v LEFT JOIN v.usuario u " +
-           "WHERE UPPER(v.estado) = 'ACTIVO' AND (u IS NULL OR u.estado = 'ACTIVO')")
+           "WHERE UPPER(v.estado) = 'ACTIVO' AND (u IS NULL OR UPPER(u.estado) = 'ACTIVO')")
     long contarActivos();
 }

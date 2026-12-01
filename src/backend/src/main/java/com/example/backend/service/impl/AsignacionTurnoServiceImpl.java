@@ -4,14 +4,12 @@ import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.mail.NotificationTemplateType;
-import com.example.backend.model.DiaSemana;
 import com.example.backend.model.Turno;
-import com.example.backend.model.TurnoAssignmentRecord;
 import com.example.backend.model.TurnoAssignmentMobileRecord;
+import com.example.backend.model.TurnoAssignmentRecord;
 import com.example.backend.model.Voluntario;
 import com.example.backend.notification.NotificationOutboxService;
 import com.example.backend.repository.AsignacionTurnoRepository;
-import com.example.backend.repository.DisponibilidadRepository;
 import com.example.backend.repository.EstadosAsignacion;
 import com.example.backend.repository.TurnoRepository;
 import com.example.backend.repository.VoluntarioRepository;
@@ -35,7 +33,6 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
     private final AsignacionTurnoRepository asignacionRepository;
     private final TurnoRepository turnoRepository;
     private final VoluntarioRepository voluntarioRepository;
-    private final DisponibilidadRepository disponibilidadRepository;
     private final CruceTurnoService cruceTurnoService;
     private final NotificationOutboxService outboxService;
     private final Clock clock;
@@ -44,14 +41,12 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
             AsignacionTurnoRepository asignacionRepository,
             TurnoRepository turnoRepository,
             VoluntarioRepository voluntarioRepository,
-            DisponibilidadRepository disponibilidadRepository,
             CruceTurnoService cruceTurnoService,
             NotificationOutboxService outboxService,
             Clock clock) {
         this.asignacionRepository = asignacionRepository;
         this.turnoRepository = turnoRepository;
         this.voluntarioRepository = voluntarioRepository;
-        this.disponibilidadRepository = disponibilidadRepository;
         this.cruceTurnoService = cruceTurnoService;
         this.outboxService = outboxService;
         this.clock = clock;
@@ -83,7 +78,6 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
         }
 
         String fechaTurno = fechaTurno(turno);
-        DiaSemana diaTurno = DiaSemana.desdeNumero((short) turno.getFecha().getDayOfWeek().getValue());
         List<String> advertencias = new ArrayList<>();
 
         List<TurnoAssignmentRecord> asignaciones = idVoluntarios.stream().map(idVoluntario -> {
@@ -95,19 +89,10 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
 
             if (asignacionRepository.existsActiveByTurnoAndVoluntario(idTurno, idVoluntario)) {
                 throw new BusinessValidationException(
-                        "El voluntario ya tiene una asignación vigente para este turno.");
+                        "El voluntario ya tiene una asignaciÃ³n vigente para este turno.");
             }
 
             cruceTurnoService.validarSinCruces(idVoluntario, idTurno);
-
-            boolean disponible = disponibilidadRepository
-                    .existsByVoluntarioIdVoluntarioAndDiaSemanaAndHoraInicioLessThanEqualAndHoraFinGreaterThanEqual(
-                            idVoluntario, diaTurno, turno.getHoraInicio(), turno.getHoraFin());
-
-            if (!disponible) {
-                advertencias.add("El voluntario " + nombreCompleto(voluntario)
-                        + " no tiene disponibilidad declarada para el horario de este turno.");
-            }
 
             TurnoAssignmentRecord asignacion = asignacionRepository.create(idTurno, idVoluntario);
 
@@ -150,7 +135,7 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
 
         LocalDateTime inicioTurno = LocalDateTime.of(turno.getFecha(), turno.getHoraInicio());
         if (!LocalDateTime.now(clock).isBefore(inicioTurno)) {
-            throw new BusinessValidationException("No se puede responder a la asignación porque el turno ya inició.");
+            throw new BusinessValidationException("No se puede responder a la asignaciÃ³n porque el turno ya iniciÃ³.");
         }
 
         String nuevoEstado = aceptar
@@ -159,7 +144,7 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
         if (asignacionRepository.respondByIdAndTurnoAndVoluntario(
                 idAsignacion, idTurno, idVoluntario, nuevoEstado) != 1) {
             throw new ConflictException(
-                    "La asignación no está pendiente o no pertenece al voluntario autenticado.");
+                    "La asignaciÃ³n no estÃ¡ pendiente o no pertenece al voluntario autenticado.");
         }
     }
 
@@ -168,15 +153,15 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
     public void confirmarAsignacion(Integer idTurno, Long idAsignacion) {
         Turno turno = turnoRepository.findByIdForUpdate(idTurno)
                 .orElseThrow(() -> new ResourceNotFoundException("Turno no encontrado con ID: " + idTurno));
-                
+
         validarTurnoActivo(turno);
 
-        TurnoAssignmentRecord asignacion = asignacionRepository.findActiveByIdAndTurno(idAsignacion, idTurno)
-                .orElseThrow(() -> new ResourceNotFoundException("No se encontró una asignación vigente."));
+        asignacionRepository.findActiveByIdAndTurno(idAsignacion, idTurno)
+                .orElseThrow(() -> new ResourceNotFoundException("No se encontrÃ³ una asignaciÃ³n vigente."));
 
-        // HU2 Criterio 1: Confirmar asignación
+        // HU2 Criterio 1: Confirmar asignaciÃ³n
         if (asignacionRepository.confirmByIdAndTurno(idAsignacion, idTurno) != 1) {
-            throw new BusinessValidationException("La asignación no pudo ser confirmada.");
+            throw new BusinessValidationException("La asignaciÃ³n no pudo ser confirmada.");
         }
     }
 
@@ -192,24 +177,24 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
         LocalDateTime ahora = LocalDateTime.now(clock);
         LocalDateTime inicioTurno = LocalDateTime.of(turno.getFecha(), turno.getHoraInicio());
         if (!ahora.isBefore(inicioTurno)) {
-            throw new BusinessValidationException("No se puede cancelar la asignación porque el turno ya ha iniciado.");
+            throw new BusinessValidationException("No se puede cancelar la asignaciÃ³n porque el turno ya ha iniciado.");
         }
 
         TurnoAssignmentRecord asignacion = asignacionRepository.findActiveByIdAndTurno(idAsignacion, idTurno)
-                .orElseThrow(() -> new ResourceNotFoundException("No se encontró una asignación vigente."));
+                .orElseThrow(() -> new ResourceNotFoundException("No se encontrÃ³ una asignaciÃ³n vigente."));
 
         outboxService.enqueue(
                 "shift-assignment-cancellation:" + asignacion.idAsignacion(),
-                NotificationTemplateType.CAMBIO_TURNO, // Usa plantilla de cambio/cancelación
+                NotificationTemplateType.CAMBIO_TURNO, // Usa plantilla de cambio/cancelaciÃ³n
                 asignacion.email(),
                 asignacion.nombreVoluntario(),
-                "Cancelación de asignación para el turno de " + turno.getActividad()
+                "CancelaciÃ³n de asignaciÃ³n para el turno de " + turno.getActividad()
                         + " (" + fechaHorario(turno) + ")",
                 fechaHorario(turno));
 
         // HU2 Criterio 2: Al cancelar, el cupo se libera
         if (asignacionRepository.cancelByIdAndTurno(idAsignacion, idTurno) != 1) {
-            throw new BusinessValidationException("La asignación cambió antes de poder cancelarse.");
+            throw new BusinessValidationException("La asignaciÃ³n cambiÃ³ antes de poder cancelarse.");
         }
     }
 
@@ -221,13 +206,13 @@ public class AsignacionTurnoServiceImpl implements AsignacionTurnoService {
 
     private void validarVoluntario(Voluntario voluntario) {
         if (!Boolean.TRUE.equals(voluntario.getActivo())) {
-            throw new BusinessValidationException("El voluntario no está activo y no puede ser asignado.");
+            throw new BusinessValidationException("El voluntario no estÃ¡ activo y no puede ser asignado.");
         }
         if (voluntario.getEmail() == null || voluntario.getEmail().isBlank()) {
-            throw new BusinessValidationException("El voluntario no tiene un correo válido para recibir la notificación.");
+            throw new BusinessValidationException("El voluntario no tiene un correo vÃ¡lido para recibir la notificaciÃ³n.");
         }
         if (nombreCompleto(voluntario).isBlank()) {
-            throw new BusinessValidationException("El voluntario no tiene un nombre válido para la notificación.");
+            throw new BusinessValidationException("El voluntario no tiene un nombre vÃ¡lido para la notificaciÃ³n.");
         }
     }
 

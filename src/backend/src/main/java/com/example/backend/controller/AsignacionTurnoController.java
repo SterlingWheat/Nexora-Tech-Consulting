@@ -45,7 +45,7 @@ public class AsignacionTurnoController {
         return ResponseEntity.ok(service.listarAsignaciones(idTurno).stream().map(this::aDto).toList());
     }
 
-    // HU2 Criterio 1: Confirmar asignación
+    // HU2 Criterio 1: Confirmar asignaciÃ³n
     @PatchMapping("/{idAsignacion}/confirmar")
     public ResponseEntity<Void> confirmar(
             @PathVariable Integer idTurno,
@@ -54,7 +54,7 @@ public class AsignacionTurnoController {
         return ResponseEntity.noContent().build();
     }
 
-    // HU2 Criterios 2 y 3: Cancelar asignación
+    // HU2 Criterios 2 y 3: Cancelar asignaciÃ³n
     @PostMapping("/{idAsignacion}/cancelar")
     public ResponseEntity<Void> cancelar(
             @PathVariable Integer idTurno,

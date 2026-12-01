@@ -11,6 +11,5 @@ import java.util.List;
 @AllArgsConstructor
 public class AsignacionTurnoResultadoDTO {
     private List<AsignacionTurnoResponseDTO> asignaciones;
-    // KAN-31 Criterio 3: avisos cuando un voluntario asignado no tiene disponibilidad declarada en esa franja
     private List<String> advertencias;
 }
