@@ -1,14 +1,14 @@
 package com.example.backend.service;
 
 import com.example.backend.exception.BusinessValidationException;
+import com.example.backend.exception.ConflictException;
+import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.mail.NotificationTemplateType;
-import com.example.backend.model.DiaSemana;
 import com.example.backend.model.Turno;
 import com.example.backend.model.TurnoAssignmentRecord;
 import com.example.backend.model.Voluntario;
 import com.example.backend.notification.NotificationOutboxService;
 import com.example.backend.repository.AsignacionTurnoRepository;
-import com.example.backend.repository.DisponibilidadRepository;
 import com.example.backend.repository.TurnoRepository;
 import com.example.backend.repository.VoluntarioRepository;
 import com.example.backend.service.impl.AsignacionTurnoServiceImpl;
@@ -26,12 +26,11 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -50,8 +49,6 @@ class AsignacionTurnoServiceImplTest {
     @Mock
     private VoluntarioRepository voluntarioRepository;
     @Mock
-    private DisponibilidadRepository disponibilidadRepository;
-    @Mock
     private CruceTurnoService cruceTurnoService;
     @Mock
     private NotificationOutboxService outboxService;
@@ -64,17 +61,9 @@ class AsignacionTurnoServiceImplTest {
                 asignacionRepository,
                 turnoRepository,
                 voluntarioRepository,
-                disponibilidadRepository,
                 cruceTurnoService,
                 outboxService,
                 RELOJ);
-    }
-
-    private void stubDisponible(boolean disponible) {
-        when(disponibilidadRepository
-                .existsByVoluntarioIdVoluntarioAndDiaSemanaAndHoraInicioLessThanEqualAndHoraFinGreaterThanEqual(
-                        eq(5), eq(DiaSemana.DOMINGO), eq(LocalTime.of(8, 0)), eq(LocalTime.of(12, 0))))
-                .thenReturn(disponible);
     }
 
     @Test
@@ -88,7 +77,6 @@ class AsignacionTurnoServiceImplTest {
         when(asignacionRepository.countActiveByTurno(7)).thenReturn(1);
         when(asignacionRepository.existsActiveByTurnoAndVoluntario(7, 5)).thenReturn(false);
         when(voluntarioRepository.findById(5)).thenReturn(Optional.of(voluntario));
-        stubDisponible(true);
         when(asignacionRepository.create(7, 5)).thenReturn(created);
 
         AsignacionTurnoService.ResultadoAsignacionTurno resultado = service.asignarVoluntarios(7, List.of(5));
@@ -105,30 +93,6 @@ class AsignacionTurnoServiceImplTest {
                 eq("Ana Paz"),
                 eq("Clasificar"),
                 eq("25/10/2026 08:00"));
-    }
-
-    @Test
-    void asignarAdvierteSinBloquearCuandoElVoluntarioNoTieneDisponibilidadDeclarada() {
-        Turno turno = turnoActivo();
-        Voluntario voluntario = voluntario();
-        TurnoAssignmentRecord created =
-                new TurnoAssignmentRecord(100L, 7, 5, "Ana Paz", "ana@example.com", "Pendiente");
-
-        when(turnoRepository.findByIdForUpdate(7)).thenReturn(Optional.of(turno));
-        when(asignacionRepository.countActiveByTurno(7)).thenReturn(1);
-        when(asignacionRepository.existsActiveByTurnoAndVoluntario(7, 5)).thenReturn(false);
-        when(voluntarioRepository.findById(5)).thenReturn(Optional.of(voluntario));
-        stubDisponible(false);
-        when(asignacionRepository.create(7, 5)).thenReturn(created);
-
-        AsignacionTurnoService.ResultadoAsignacionTurno resultado = service.asignarVoluntarios(7, List.of(5));
-
-        assertEquals(List.of(created), resultado.asignaciones());
-        assertEquals(1, resultado.advertencias().size());
-        assertTrue(resultado.advertencias().get(0).contains("Ana Paz"));
-
-        verify(asignacionRepository).create(7, 5);
-        verify(outboxService).enqueue(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -169,11 +133,11 @@ class AsignacionTurnoServiceImplTest {
         when(asignacionRepository.countActiveByTurno(7)).thenReturn(0);
         when(asignacionRepository.existsActiveByTurnoAndVoluntario(7, 5)).thenReturn(false);
         when(voluntarioRepository.findById(5)).thenReturn(Optional.of(voluntario()));
-        stubDisponible(true);
         when(asignacionRepository.create(7, 5)).thenReturn(created);
 
         AsignacionTurnoService.ResultadoAsignacionTurno resultado = service.asignarVoluntarios(7, List.of(5));
         assertEquals(List.of(created), resultado.asignaciones());
+        assertTrue(resultado.advertencias().isEmpty());
     }
 
     @Test
@@ -192,7 +156,7 @@ class AsignacionTurnoServiceImplTest {
 
         BusinessValidationException ex = assertThrows(BusinessValidationException.class,
                 () -> service.asignarVoluntarios(7, List.of(5)));
-        assertEquals("El voluntario no está activo y no puede ser asignado.", ex.getMessage());
+        assertEquals("El voluntario no estÃ¡ activo y no puede ser asignado.", ex.getMessage());
 
         verify(asignacionRepository, never()).create(any(), any());
         verifyNoInteractions(outboxService, cruceTurnoService);
@@ -205,7 +169,7 @@ class AsignacionTurnoServiceImplTest {
         when(asignacionRepository.existsActiveByTurnoAndVoluntario(7, 5)).thenReturn(false);
         when(voluntarioRepository.findById(5)).thenReturn(Optional.of(voluntario()));
 
-        org.mockito.Mockito.doThrow(new BusinessValidationException("Cruce de horarios"))
+        doThrow(new BusinessValidationException("Cruce de horarios"))
                 .when(cruceTurnoService).validarSinCruces(5, 7);
 
         assertThrows(BusinessValidationException.class,
@@ -245,7 +209,7 @@ class AsignacionTurnoServiceImplTest {
                 eq(NotificationTemplateType.CAMBIO_TURNO),
                 eq("ana@example.com"),
                 eq("Ana Paz"),
-                argThat(activity -> activity.contains("Cancelación") && activity.contains("asignación")),
+                argThat(activity -> activity.contains("CancelaciÃ³n") && activity.contains("asignaciÃ³n")),
                 eq("25/10/2026 08:00 - 12:00"));
 
         verify(asignacionRepository).cancelByIdAndTurno(100L, 7);
@@ -269,7 +233,7 @@ class AsignacionTurnoServiceImplTest {
         BusinessValidationException ex = assertThrows(BusinessValidationException.class,
                 () -> service.cancelarAsignacion(7, 100L));
 
-        assertEquals("No se puede cancelar la asignación porque el turno ya ha iniciado.", ex.getMessage());
+        assertEquals("No se puede cancelar la asignaciÃ³n porque el turno ya ha iniciado.", ex.getMessage());
         verify(asignacionRepository, never()).cancelByIdAndTurno(any(), any());
     }
 
@@ -301,7 +265,7 @@ class AsignacionTurnoServiceImplTest {
         when(asignacionRepository.respondByIdAndTurnoAndVoluntario(100L, 7, 6, "Rechazada"))
                 .thenReturn(0);
 
-        assertThrows(com.example.backend.exception.ConflictException.class,
+        assertThrows(ConflictException.class,
                 () -> service.responderAsignacion(7, 100L, 6, false));
     }
 
@@ -316,6 +280,13 @@ class AsignacionTurnoServiceImplTest {
                 () -> service.responderAsignacion(7, 100L, 5, false));
         verify(asignacionRepository, never())
                 .respondByIdAndTurnoAndVoluntario(any(), any(), any(), any());
+    }
+
+    @Test
+    void listarAsignaciones_turnoInexistente_lanzaNotFound() {
+        when(turnoRepository.existsById(99)).thenReturn(false);
+
+        assertThrows(ResourceNotFoundException.class, () -> service.listarAsignaciones(99));
     }
 
     private Turno turnoActivo() {

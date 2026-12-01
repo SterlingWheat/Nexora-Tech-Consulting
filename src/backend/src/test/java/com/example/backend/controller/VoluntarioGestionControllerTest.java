@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -29,9 +30,18 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class VoluntarioGestionControllerTest {
@@ -44,7 +54,7 @@ class VoluntarioGestionControllerTest {
               "email":"ana@correo.com",
               "telefono":"70012345",
               "institucion":"UCB",
-              "carrera":"Ingeniería de Sistemas",
+              "carrera":"IngenierÃ­a de Sistemas",
               "fechaIngreso":"2026-03-01",
               "tipoVinculacion":"VOLUNTARIO",
               "habilidadesIds":[1, 2]
@@ -59,7 +69,8 @@ class VoluntarioGestionControllerTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.standaloneSetup(new VoluntarioGestionController(service, mock(UsuarioRepository.class)))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
     }
 
     private Voluntario guardado() {
@@ -71,7 +82,7 @@ class VoluntarioGestionControllerTest {
                 .email("ana@correo.com")
                 .telefono("70012345")
                 .institucion("UCB")
-                .carreraProfesion("Ingeniería de Sistemas")
+                .carreraProfesion("IngenierÃ­a de Sistemas")
                 .fechaIngreso(LocalDate.of(2026, 3, 1))
                 .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
                 .estado(Voluntario.ESTADO_ACTIVO)
@@ -91,7 +102,7 @@ class VoluntarioGestionControllerTest {
                 .andExpect(jsonPath("$.estado").value("ACTIVO"))
                 .andExpect(jsonPath("$.activo").value(true))
                 .andExpect(jsonPath("$.institucion").value("UCB"))
-                .andExpect(jsonPath("$.carrera").value("Ingeniería de Sistemas"))
+                .andExpect(jsonPath("$.carrera").value("IngenierÃ­a de Sistemas"))
                 .andExpect(jsonPath("$.fechaIngreso").value("2026-03-01"))
                 .andExpect(jsonPath("$.tipoVinculacion").value("VOLUNTARIO"))
                 .andExpect(jsonPath("$.copiaCarnetEntregada").value(false))
@@ -246,13 +257,13 @@ class VoluntarioGestionControllerTest {
     @Test
     void patch_estado_aFinalizadoSinFechaConclusion_devuelve400() throws Exception {
         when(service.cambiarEstado(1, "FINALIZADO", null))
-                .thenThrow(new BusinessValidationException("Debes ingresar la fecha de salida/conclusión para finalizar el voluntariado."));
+                .thenThrow(new BusinessValidationException("Debes ingresar la fecha de salida/conclusiÃ³n para finalizar el voluntariado."));
 
         mvc.perform(patch("/api/voluntarios/1/estado")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nuevoEstado\":\"FINALIZADO\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(containsString("fecha de salida/conclusión")));
+                .andExpect(content().string(containsString("fecha de salida/conclusiÃ³n")));
     }
 
     @Test
@@ -268,7 +279,7 @@ class VoluntarioGestionControllerTest {
 
     @Test
     void getFiltrar_conTexto_devuelve200ConResultadosPaginados() throws Exception {
-        Pageable pageable = PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("nombre").ascending());
+        Pageable pageable = PageRequest.of(0, 10, Sort.by("nombre").ascending());
         when(service.buscarVoluntarios(eq("ana"), isNull(), isNull(), isNull(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(guardado()), pageable, 1));
 
@@ -279,24 +290,24 @@ class VoluntarioGestionControllerTest {
     }
 
     @Test
-    void getFiltrar_conEstadoDisponibilidadYHabilidad_propagaTodosLosFiltros() throws Exception {
-        Pageable pageable = PageRequest.of(0, 10, org.springframework.data.domain.Sort.by("nombre").ascending());
-        when(service.buscarVoluntarios(isNull(), eq("ACTIVO"), eq(DiaSemana.LUNES), eq(1L), eq(pageable)))
+    void getFiltrar_conEstadoDiaHorarioYHabilidad_propagaTodosLosFiltros() throws Exception {
+        Pageable pageable = PageRequest.of(0, 10, Sort.by("nombre").ascending());
+        when(service.buscarVoluntarios(isNull(), eq("ACTIVO"), eq(DiaSemana.SABADO), eq(1L), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
         mvc.perform(get("/api/voluntarios/filtrar")
                         .param("estado", "ACTIVO")
-                        .param("diaSemana", "LUNES")
+                        .param("diaSemana", "SABADO")
                         .param("habilidadId", "1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty());
 
-        verify(service).buscarVoluntarios(null, "ACTIVO", DiaSemana.LUNES, 1L, pageable);
+        verify(service).buscarVoluntarios(null, "ACTIVO", DiaSemana.SABADO, 1L, pageable);
     }
 
     @Test
     void getFiltrar_conPageYSize_losUsaParaPaginar() throws Exception {
-        Pageable pageable = PageRequest.of(2, 5, org.springframework.data.domain.Sort.by("nombre").ascending());
+        Pageable pageable = PageRequest.of(2, 5, Sort.by("nombre").ascending());
         when(service.buscarVoluntarios(any(), any(), any(), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 37));
 
@@ -308,7 +319,7 @@ class VoluntarioGestionControllerTest {
 
     @Test
     void getFiltrar_conSizeExcesivo_loAcotaA100() throws Exception {
-        Pageable pageable = PageRequest.of(0, 100, org.springframework.data.domain.Sort.by("nombre").ascending());
+        Pageable pageable = PageRequest.of(0, 100, Sort.by("nombre").ascending());
         when(service.buscarVoluntarios(any(), any(), any(), any(), eq(pageable)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 

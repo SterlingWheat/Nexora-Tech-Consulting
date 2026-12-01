@@ -43,7 +43,7 @@ class AsignacionTurnoControllerTest {
     void post_asignaVoluntariosYDevuelveNuevosRegistros() throws Exception {
         when(service.asignarVoluntarios(8, List.of(5))).thenReturn(new ResultadoAsignacionTurno(
                 List.of(new TurnoAssignmentRecord(30L, 8, 5, "Ana Paz", "ana@example.com", "Pendiente")),
-                List.<String>of())); // Se fuerza el tipado a <String> para evitar que Java asuma <Object>
+                List.of()));
 
         mvc.perform(post("/api/turnos/8/asignaciones")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -53,21 +53,6 @@ class AsignacionTurnoControllerTest {
                 .andExpect(jsonPath("$.asignaciones[0].nombreVoluntario").value("Ana Paz"))
                 .andExpect(jsonPath("$.asignaciones[0].estado").value("Pendiente"))
                 .andExpect(jsonPath("$.advertencias").isEmpty());
-    }
-
-    @Test
-    void post_asignaConAdvertenciaDeDisponibilidad_devuelve201ConElAviso() throws Exception {
-        when(service.asignarVoluntarios(8, List.of(5))).thenReturn(new ResultadoAsignacionTurno(
-                List.of(new TurnoAssignmentRecord(30L, 8, 5, "Ana Paz", "ana@example.com", "Pendiente")),
-                List.of("El voluntario Ana Paz no tiene disponibilidad declarada para el horario de este turno.")));
-
-        mvc.perform(post("/api/turnos/8/asignaciones")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"idVoluntarios\":[5]}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.asignaciones[0].idAsignacion").value(30))
-                .andExpect(jsonPath("$.advertencias[0]").value(
-                        "El voluntario Ana Paz no tiene disponibilidad declarada para el horario de este turno."));
     }
 
     @Test
