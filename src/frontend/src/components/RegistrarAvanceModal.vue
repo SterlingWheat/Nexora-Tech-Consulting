@@ -7,14 +7,18 @@
       </div>
 
       <p class="modal-descripcion">
-        Actualiza el porcentaje de avance y a de una observaci n para la tarea <strong>{{ tarea?.titulo }}</strong>.
+        Actualiza el porcentaje de avance y añade una observación para la tarea <strong>{{ tarea?.titulo }}</strong>.
       </p>
+
+      <div v-if="mensajeTransicion" class="modal-aviso" role="status">
+        {{ mensajeTransicion }}
+      </div>
 
       <div v-if="error" class="modal-error" role="alert">{{ error }}</div>
 
       <form class="modal-formulario" @submit.prevent="confirmarRegistro">
         <div class="modal-campo">
-          <label for="avance">Porcentaje de avance ({{ avance }}%)</label>
+          <label for="avance">Porcentaje de avance ({{ avanceNormalizado }}%)</label>
           <div class="rango-contenedor">
             <input
               id="avance-range"
@@ -36,7 +40,7 @@
         </div>
 
         <div class="modal-campo">
-          <label for="observacion">Observaci n (Opcional)</label>
+          <label for="observacion">Observación (Opcional)</label>
           <textarea
             id="observacion"
             v-model="observacion"
@@ -58,7 +62,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { tareaService } from '../services/tareaService'
 
 const props = defineProps({
@@ -79,9 +83,29 @@ const observacion = ref('')
 const guardando = ref(false)
 const error = ref('')
 
+const avanceNormalizado = computed(() => {
+  const num = Number(avance.value)
+  if (Number.isNaN(num)) return 0
+  return Math.min(100, Math.max(0, num))
+})
+
+const mensajeTransicion = computed(() => {
+  if (!props.tarea) return ''
+  const pct = avanceNormalizado.value
+  if (pct === 100 && props.tarea.estado !== 'Finalizada') {
+    return 'Al llegar al 100%, el estado de la tarea cambiará automáticamente a "Finalizada".'
+  }
+  if (props.tarea.estado === 'Finalizada' && pct < 100) {
+    return pct === 0
+      ? 'Al reducir el avance a 0% en una tarea finalizada, volverá automáticamente a su estado previo (Asignada o Pendiente).'
+      : 'Al reducir el avance por debajo del 100%, la tarea se reabrirá automáticamente en estado "En progreso".'
+  }
+  return ''
+})
+
 watch(() => props.visible, (isVisible) => {
   if (isVisible) {
-    avance.value = props.tarea?.avance || 0
+    avance.value = props.tarea?.avance ?? 0
     observacion.value = ''
     error.value = ''
   }
@@ -94,11 +118,17 @@ const cerrar = () => {
 }
 
 const confirmarRegistro = async () => {
+  const pct = Number(avance.value)
+  if (Number.isNaN(pct) || pct < 0 || pct > 100) {
+    error.value = 'El porcentaje de avance debe estar entre 0% y 100%.'
+    return
+  }
+
   guardando.value = true
   error.value = ''
   try {
     await tareaService.registrarAvance(props.tarea.idTarea, {
-      avance: avance.value,
+      avance: pct,
       observacion: observacion.value.trim()
     })
     emit('avanceRegistrado')
@@ -216,6 +246,15 @@ const confirmarRegistro = async () => {
 }
 .modal-campo textarea:focus {
   border-color: var(--salvia);
+}
+.modal-aviso {
+  padding: 12px;
+  background: #F1F5EC;
+  color: #50704B;
+  border-radius: 10px;
+  font-size: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--salvia-claro);
 }
 .modal-error {
   padding: 12px;

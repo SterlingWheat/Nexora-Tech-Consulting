@@ -3,8 +3,7 @@ import { request, requestBlob } from './apiClient'
 // RF-45/46/47 (KAN-56/58): tipos de reporte soportados y su descripción para la vista
 export const TIPOS_REPORTE = [
   { valor: 'voluntarios', etiqueta: 'Voluntarios' },
-  { valor: 'tareas', etiqueta: 'Tareas' },
-  { valor: 'turnos', etiqueta: 'Turnos' }
+  { valor: 'tareas', etiqueta: 'Tareas' }
 ]
 
 const descargarBlob = (blob, nombreArchivo) => {

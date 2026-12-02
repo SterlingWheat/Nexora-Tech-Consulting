@@ -42,3 +42,8 @@ __screenshots__/
 .env
 .env.*
 !.env.example
+
+# Archivos de logs
+*.log
+logs/
+*.log.*

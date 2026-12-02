@@ -3,15 +3,13 @@
     <div class="dash-contenedor">
       <span class="dash-etiqueta">PANEL ADMINISTRATIVO</span>
       <h1>Supervisa la <em>operación.</em></h1>
-      <p class="dash-descripcion">Indicadores clave de voluntarios, tareas, turnos y asignaciones, de un vistazo.</p>
+      <p class="dash-descripcion">Indicadores clave de voluntarios, tareas, horarios y asignaciones, de un vistazo.</p>
 
       <div v-if="error" class="dash-error" role="alert"><span aria-hidden="true">⚠</span> {{ error }}</div>
 
       <div v-if="cargando" class="dash-mensaje">Cargando panel...</div>
 
       <template v-else-if="metricas">
-        <!-- Criterio 1: voluntarios activos, tareas abiertas, turnos próximos y asignaciones pendientes -->
-        <!-- Criterio 2: cada tarjeta navega al listado filtrado correspondiente -->
         <div class="dash-tarjetas">
           <button type="button" class="dash-kpi" @click="irA('/voluntarios', { estado: 'activos' })">
             <span class="dash-kpi-icono" aria-hidden="true">🧑‍🤝‍🧑</span>
@@ -25,10 +23,10 @@
             <span class="dash-kpi-etiqueta">Tareas abiertas</span>
           </button>
 
-          <button type="button" class="dash-kpi" @click="irA('/turnos/calendario')">
+          <button type="button" class="dash-kpi" @click="irA('/calendario-horarios')">
             <span class="dash-kpi-icono" aria-hidden="true">📅</span>
-            <span class="dash-kpi-numero">{{ metricas.turnosProximos }}</span>
-            <span class="dash-kpi-etiqueta">Turnos próximos</span>
+            <span class="dash-kpi-numero">{{ metricas.horariosActivos }}</span>
+            <span class="dash-kpi-etiqueta">Horarios activos</span>
           </button>
 
           <button type="button" class="dash-kpi" @click="irA('/tareas')">
@@ -101,7 +99,6 @@ const maxTareasPorEstado = computed(() => {
 
 const porcentaje = (valor, total) => (total > 0 ? Math.round((valor / total) * 100) : 0)
 
-// Criterio 2: al hacer clic en un indicador, se navega al listado filtrado correspondiente
 const irA = (ruta, query) => router.push({ path: ruta, query })
 
 const cargarMetricas = async () => {

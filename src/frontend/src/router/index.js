@@ -120,30 +120,6 @@ const routes = [
     meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'] }
   },
   {
-    path: '/turnos',
-    name: 'turnos',
-    component: () => import('../views/TurnosView.vue'),
-    meta: { requiresAuth: true }
-  },
-  {
-    path: '/turnos/calendario',
-    name: 'calendario-turnos',
-    component: () => import('../views/CalendarioTurnosView.vue'),
-    meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'GESTOR_TAREAS'] }
-  },
-  {
-    path: '/turnos/nuevo',
-    name: 'nuevo-turno',
-    component: () => import('../views/TurnoFormView.vue'),
-    meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'GESTOR_TAREAS'] }
-  },
-  {
-    path: '/turnos/:id/editar',
-    name: 'editar-turno',
-    component: () => import('../views/TurnoFormView.vue'),
-    meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'GESTOR_TAREAS'] }
-  },
-  {
     path: '/reportes',
     name: 'reportes',
     component: () => import('../views/ReportesView.vue'),

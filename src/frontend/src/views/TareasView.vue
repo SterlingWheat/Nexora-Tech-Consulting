@@ -5,7 +5,7 @@
         <span class="tareas-etiqueta">ORGANIZACIÓN DE VOLUNTARIADO</span>
         <h1>Gestión de <em>tareas operativas.</em></h1>
         <p>
-          Administra y organiza el trabajo de los voluntarios de Casa Amandita. 
+          Administra y organiza el trabajo de los voluntarios de Casa Amandita.
           Consulta las tareas operativas, asigna voluntarios y refleja el avance.
         </p>
       </div>
@@ -14,10 +14,10 @@
         Tu rol no tiene permiso para crear o editar tareas.
       </p>
 
-      <FiltrosTarea 
-        :categorias="categorias" 
-        :voluntarios="voluntarios" 
-        @filtrar="aplicarFiltros" 
+      <FiltrosTarea
+        :categorias="categorias"
+        :voluntarios="voluntarios"
+        @filtrar="aplicarFiltros"
       />
 
       <div class="tareas-tarjeta">
@@ -34,11 +34,11 @@
         <div v-if="cargando" class="tareas-cargando">
           Cargando tareas desde la base de datos...
         </div>
-        
+
         <div v-else-if="tareas.length === 0" class="tareas-vacio">
           No hay tareas que coincidan con la búsqueda o registradas todavía.
         </div>
-        
+
         <div v-else class="tareas-tabla-contenedor">
           <table class="tareas-tabla">
             <thead>
@@ -71,46 +71,45 @@
                 </td>
                 <td>
                   <div class="acciones-grid">
-                    <button 
+                    <button
                       v-if="puedeGestionarTareas"
-                      class="tareas-boton-accion" 
+                      class="tareas-boton-accion"
                       :disabled="esEstadoInmutable(tarea.estado)"
                       @click="editarTarea(tarea.idTarea)"
                       title="Editar"
                     >
                       Editar
                     </button>
-                    <button 
+                    <button
                       v-if="puedeGestionarTareas"
-                      class="tareas-boton-accion btn-asignar" 
+                      class="tareas-boton-accion btn-asignar"
                       :disabled="esEstadoInmutable(tarea.estado)"
                       @click="abrirAsignarVoluntario(tarea)"
                       title="Asignar Voluntarios"
                     >
                       Asignar
                     </button>
-                    <button 
+                    <button
                       v-if="puedeGestionarTareas"
-                      class="tareas-boton-accion btn-estado" 
+                      class="tareas-boton-accion btn-estado"
                       :disabled="esEstadoInmutable(tarea.estado)"
                       @click="abrirCambiarEstado(tarea)"
                       title="Cambiar Estado"
                     >
                       Estado
                     </button>
-                    <button 
+                    <button
                       v-if="puedeGestionarTareas"
-                      class="tareas-boton-accion btn-avance" 
-                      :disabled="tarea.estado !== 'En progreso'"
+                      class="tareas-boton-accion btn-avance"
+                      :disabled="!puedeRegistrarAvance(tarea.estado)"
                       @click="abrirRegistrarAvance(tarea)"
-                      title="Registrar Avance"
+                      title="Registrar o ajustar Avance"
                     >
                       Avance
                     </button>
-                    
-                    <!-- HU2: Botón para visualizar el historial de solo lectura -->
-                    <button 
-                      class="tareas-boton-accion btn-historial" 
+
+                    <button
+                      class="tareas-boton-accion btn-historial"
                       @click="abrirHistorial(tarea)"
                       title="Ver Historial"
                     >
@@ -121,24 +120,23 @@
               </tr>
             </tbody>
           </table>
-          
-          <Paginacion 
-            :paginaActual="paginaActual" 
-            :totalPaginas="totalPaginas" 
-            @cambiarPagina="cambiarPagina" 
+
+          <Paginacion
+            :paginaActual="paginaActual"
+            :totalPaginas="totalPaginas"
+            @cambiarPagina="cambiarPagina"
           />
         </div>
       </div>
     </div>
 
-    <!-- Modales para Gestión -->
-    <AsignarVoluntarioModal 
+    <AsignarVoluntarioModal
       :visible="mostrarModalAsignar"
       :tarea="tareaSeleccionada"
       @close="mostrarModalAsignar = false"
       @asignado="onAccionCompletada"
     />
-    <CambiarEstadoModal 
+    <CambiarEstadoModal
       :visible="mostrarModalEstado"
       :tarea="tareaSeleccionada"
       @close="mostrarModalEstado = false"
@@ -151,7 +149,6 @@
       @avanceRegistrado="onAccionCompletada"
     />
 
-    <!-- HU2: Modal para Trazabilidad Operativa -->
     <div v-if="mostrarModalHistorial" class="historial-modal-overlay" @click.self="mostrarModalHistorial = false">
       <div class="historial-modal-content">
         <div class="historial-modal-header">
@@ -176,15 +173,13 @@ import Paginacion from '../components/Paginacion.vue'
 import AsignarVoluntarioModal from '../components/AsignarVoluntarioModal.vue'
 import CambiarEstadoModal from '../components/CambiarEstadoModal.vue'
 import RegistrarAvanceModal from '../components/RegistrarAvanceModal.vue'
-
-// HU2: Importación del componente de la línea de tiempo
 import HistorialTareaTimeline from '../components/HistorialTareaTimeline.vue'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
-const puedeGestionarTareas = computed(() => 
+const puedeGestionarTareas = computed(() =>
   ['ADMINISTRADOR', 'GESTOR_TAREAS'].includes(authStore.rol)
 )
 const accesoDenegado = computed(() => route.query.acceso === 'denegado')
@@ -197,14 +192,11 @@ const cargando = ref(true)
 const paginaActual = ref(0)
 const totalPaginas = ref(0)
 const totalElementos = ref(0)
-// RF-44 (KAN-49) Criterio 2: llegar desde el dashboard con ?vista=abiertas ya aplica ese filtro
 const filtrosActuales = ref(route.query.vista === 'abiertas' ? { abierta: true } : {})
 
 const mostrarModalAsignar = ref(false)
 const mostrarModalEstado = ref(false)
 const mostrarModalAvance = ref(false)
-
-// HU2: Estado para el modal del historial
 const mostrarModalHistorial = ref(false)
 
 const tareaSeleccionada = ref(null)
@@ -255,6 +247,10 @@ const esEstadoInmutable = (estado) => {
   return estado === 'Finalizada' || estado === 'Cancelada'
 }
 
+const puedeRegistrarAvance = (estado) => {
+  return estado === 'En progreso' || estado === 'Finalizada'
+}
+
 const irANuevaTarea = () => {
   router.push('/tareas/nueva')
 }
@@ -278,7 +274,6 @@ const abrirRegistrarAvance = (tarea) => {
   mostrarModalAvance.value = true
 }
 
-// HU2: Función para abrir la trazabilidad
 const abrirHistorial = (tarea) => {
   tareaSeleccionada.value = tarea
   mostrarModalHistorial.value = true
@@ -479,8 +474,6 @@ const onAccionCompletada = () => {
 .btn-avance:hover:not(:disabled) {
   background: #E3E9D7;
 }
-
-/* HU2: Estilo específico para el botón de historial */
 .btn-historial {
   border-color: #D1D5DB;
   color: #4B5563;
@@ -493,7 +486,6 @@ const onAccionCompletada = () => {
   cursor: not-allowed;
 }
 
-/* HU2: Estilos para el Modal de Historial */
 .historial-modal-overlay {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;

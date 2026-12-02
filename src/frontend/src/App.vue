@@ -13,17 +13,11 @@
           </RouterLink>
 
           <RouterLink to="/tareas" class="nav-btn">Listado de Tareas</RouterLink>
-          <RouterLink to="/turnos" class="nav-btn">Turnos</RouterLink>
 
           <RouterLink v-if="puedeVerCalendario" to="/calendario-horarios" class="nav-btn">
             Calendario de horarios
           </RouterLink>
 
-          <RouterLink v-if="puedeGestionarTareas" to="/turnos/calendario" class="nav-btn">
-            Calendario de turnos
-          </RouterLink>
-
-          <!-- Enlace correcto para la gestión del padrón de voluntarios -->
           <RouterLink to="/voluntarios" class="nav-btn">Voluntarios</RouterLink>
 
           <RouterLink
@@ -58,7 +52,6 @@
             Reportes
           </RouterLink>
 
-          <!-- Enlace HU1: Auditoría (Solo Administrador) -->
           <RouterLink
             v-if="authStore.rol === 'ADMINISTRADOR'"
             to="/auditoria"
@@ -67,7 +60,6 @@
             Auditoría
           </RouterLink>
 
-          <!-- Enlace HU2: Logs Operativos (Solo Personal TI) -->
           <RouterLink
             v-if="authStore.rol === 'TI'"
             to="/logs-ti"
@@ -76,7 +68,6 @@
             Logs TI
           </RouterLink>
 
-          <!-- Enlace HU2: Parámetros Técnicos y Credenciales (Solo Personal TI) -->
           <RouterLink
             v-if="authStore.rol === 'TI'"
             to="/configuracion-ti"

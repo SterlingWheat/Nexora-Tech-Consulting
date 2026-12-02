@@ -3,9 +3,9 @@
     <div class="vols-contenedor">
       <div class="vols-encabezado">
         <span class="vols-etiqueta">REPORTES</span>
-        <h1>Reportes de <em>voluntarios, tareas y turnos.</em></h1>
+        <h1>Reportes de <em>voluntarios y tareas.</em></h1>
         <p>
-          Consulta el resumen y el detalle de voluntarios, tareas o turnos, y expórtalo
+          Consulta el resumen y el detalle de voluntarios o tareas, y expórtalo
           a PDF o Excel para archivarlo o compartirlo.
         </p>
       </div>

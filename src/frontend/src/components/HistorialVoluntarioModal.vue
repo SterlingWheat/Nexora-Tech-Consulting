@@ -5,7 +5,7 @@
         <div>
           <h2>Historial de Participación</h2>
           <p>
-            Viendo las tareas y turnos de <strong>{{ voluntario?.nombre }} {{ voluntario?.apellido }}</strong>
+            Viendo las tareas y asistencias de <strong>{{ voluntario?.nombre }} {{ voluntario?.apellido }}</strong>
           </p>
         </div>
         <button class="btn-cerrar" @click="cerrarModal" aria-label="Cerrar modal">&times;</button>
@@ -24,23 +24,23 @@
           Limpiar filtros
         </button>
       </div>
-      
+
       <div v-if="cargando" class="modal-mensaje">Cargando historial...</div>
       <div v-else-if="error" class="modal-mensaje modal-error-msg" role="alert">{{ error }}</div>
-      
+
       <div v-else-if="historial.length === 0" class="modal-mensaje">
         No hay registros de participación para el periodo seleccionado.
       </div>
-      
+
       <div v-else class="historial-lista">
         <div v-for="item in historial" :key="item.tipo + item.participacionId" class="historial-item">
-          <div class="item-icono" :class="item.tipo === 'TAREA' ? 'icono-tarea' : 'icono-turno'">
+          <div class="item-icono" :class="item.tipo === 'TAREA' ? 'icono-tarea' : 'icono-asistencia'">
             {{ item.tipo === 'TAREA' ? '📋' : '🕒' }}
           </div>
           <div class="item-detalles">
             <h4>{{ item.nombre }}</h4>
             <div class="item-meta">
-              <span class="meta-badge" :class="item.tipo === 'TAREA' ? 'badge-tarea' : 'badge-turno'">
+              <span class="meta-badge" :class="item.tipo === 'TAREA' ? 'badge-tarea' : 'badge-asistencia'">
                 {{ item.tipo }}
               </span>
               <span class="meta-fecha">📅 {{ formatearFecha(item.fecha) }}</span>
@@ -81,16 +81,16 @@ const filtroHasta = ref('')
 
 const cargarHistorial = async () => {
   if (!props.voluntario?.idVoluntario) return
-  
+
   cargando.value = true
   error.value = ''
   try {
     const queryParams = new URLSearchParams()
     if (filtroDesde.value) queryParams.set('desde', filtroDesde.value)
     if (filtroHasta.value) queryParams.set('hasta', filtroHasta.value)
-    
+
     historial.value = await request(
-      `/voluntarios/${props.voluntario.idVoluntario}/historial?${queryParams.toString()}`, 
+      `/voluntarios/${props.voluntario.idVoluntario}/historial?${queryParams.toString()}`,
       { mensajeError: 'Error al cargar el historial del voluntario.' }
     )
   } catch (err) {
@@ -100,7 +100,6 @@ const cargarHistorial = async () => {
   }
 }
 
-// Recargar cuando el modal se abre o cambian los filtros
 watch(
   () => props.visible,
   (newVal) => {
@@ -130,8 +129,8 @@ const formatearFecha = (fechaISO) => {
 
 const obtenerClaseEstado = (estado) => {
   const est = (estado || '').toUpperCase()
-  if (est === 'COMPLETADA' || est === 'FINALIZADA' || est === 'ASISTIO') return 'estado-verde'
-  if (est === 'CANCELADA' || est === 'NO_ASISTIO') return 'estado-rojo'
+  if (est === 'COMPLETADA' || est === 'FINALIZADA' || est === 'PRESENTE' || est === 'ASISTIO') return 'estado-verde'
+  if (est === 'CANCELADA' || est === 'AUSENTE' || est === 'NO_ASISTIO') return 'estado-rojo'
   return 'estado-neutro'
 }
 </script>
@@ -272,7 +271,7 @@ const obtenerClaseEstado = (estado) => {
   flex-shrink: 0;
 }
 .icono-tarea { background: #EAF3FA; color: #4B6E91; }
-.icono-turno { background: #FDF3E6; color: #D98C4A; }
+.icono-asistencia { background: #FDF3E6; color: #D98C4A; }
 
 .item-detalles {
   flex-grow: 1;
@@ -298,7 +297,7 @@ const obtenerClaseEstado = (estado) => {
   letter-spacing: 0.5px;
 }
 .badge-tarea { background: #EAF3FA; color: #4B6E91; border: 1px solid #C9DFEF; }
-.badge-turno { background: #FDF3E6; color: #D98C4A; border: 1px solid #F3D9C1; }
+.badge-asistencia { background: #FDF3E6; color: #D98C4A; border: 1px solid #F3D9C1; }
 .item-obs {
   margin: 8px 0 0;
   font-size: 12px;

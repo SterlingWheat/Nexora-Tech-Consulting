@@ -37,4 +37,8 @@ build/
 .env.*
 !.env.example
 application-local.properties
-.log
+
+# Archivos de logs
+*.log
+logs/
+*.log.*

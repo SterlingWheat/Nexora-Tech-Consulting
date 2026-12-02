@@ -30,4 +30,8 @@ build/
 # Archivos de entorno
 .env
 .env.local
-.log
+
+# Archivos de logs
+*.log
+logs/
+*.log.*
