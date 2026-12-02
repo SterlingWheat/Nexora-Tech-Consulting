@@ -25,9 +25,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// RF-45/46/47 (KAN-56/58): valida el contrato HTTP del endpoint de reportes (JSON con resumen
-// y detalle), el de los endpoints de exportación (tipo de contenido y nombre de archivo
-// adjunto), y el tipo de reporte inválido en ambos casos.
 @ExtendWith(MockitoExtension.class)
 class ReporteControllerTest {
 
@@ -69,6 +66,22 @@ class ReporteControllerTest {
     }
 
     @Test
+    void obtenerReporte_tareas_devuelveElResumenYLasFilas() throws Exception {
+        ReporteTablaDTO reporte = new ReporteTablaDTO(
+                "Reporte de tareas",
+                Map.of("Total", "1", "Pendiente", "1"),
+                List.of("Título", "Estado"),
+                List.of(List.of("Organizar", "Pendiente"))
+        );
+        when(reporteService.reporteTareas()).thenReturn(reporte);
+
+        mockMvc.perform(get("/api/reportes/tareas"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.titulo").value("Reporte de tareas"))
+                .andExpect(jsonPath("$.resumen.Total").value("1"));
+    }
+
+    @Test
     void obtenerReporte_conTipoInvalido_devuelve400() throws Exception {
         mockMvc.perform(get("/api/reportes/inexistente"))
                 .andExpect(status().isBadRequest());
@@ -88,14 +101,14 @@ class ReporteControllerTest {
 
     @Test
     void exportarExcel_devuelveElXlsxConLosHeadersCorrectos() throws Exception {
-        when(reporteService.reporteTurnos()).thenReturn(
-                new ReporteTablaDTO("Reporte de turnos", Map.of(), List.of(), List.of()));
+        when(reporteService.reporteTareas()).thenReturn(
+                new ReporteTablaDTO("Reporte de tareas", Map.of(), List.of(), List.of()));
         when(excelExportService.exportar(any())).thenReturn(new byte[]{1, 2, 3});
 
-        mockMvc.perform(get("/api/reportes/turnos/excel"))
+        mockMvc.perform(get("/api/reportes/tareas/excel"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                .andExpect(header().string("Content-Disposition", "attachment; filename=\"turnos.xlsx\""));
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"tareas.xlsx\""));
     }
 
     @Test

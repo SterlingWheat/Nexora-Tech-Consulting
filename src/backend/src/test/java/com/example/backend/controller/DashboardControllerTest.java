@@ -31,9 +31,8 @@ class DashboardControllerTest {
         mvc = MockMvcBuilders.standaloneSetup(new DashboardController(service)).build();
     }
 
-    // RF-44 Criterio 1
     @Test
-    void getMetricas_devuelveLosCuatroIndicadores() throws Exception {
+    void getMetricas_devuelveLosIndicadoresActualizados() throws Exception {
         when(service.obtenerMetricas()).thenReturn(new DashboardMetricsDTO(
                 15L, 5L, 7L,
                 List.of(new ConteoPorEstadoDTO("Pendiente", 3L)),
@@ -46,7 +45,7 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.tareasAbiertas").value(7))
                 .andExpect(jsonPath("$.tareasPorEstado[0].estado").value("Pendiente"))
                 .andExpect(jsonPath("$.tareasPorEstado[0].cantidad").value(3))
-                .andExpect(jsonPath("$.turnosProximos").value(4))
+                .andExpect(jsonPath("$.horariosActivos").value(4))
                 .andExpect(jsonPath("$.asignacionesPendientes").value(6));
     }
 }

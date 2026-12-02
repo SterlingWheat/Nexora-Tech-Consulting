@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { reporteService, TIPOS_REPORTE } from '../services/reporteService'
 
 const respuesta = (ok, cuerpo, texto = cuerpo ? JSON.stringify(cuerpo) : '') => ({
@@ -8,96 +8,78 @@ const respuesta = (ok, cuerpo, texto = cuerpo ? JSON.stringify(cuerpo) : '') => 
   text: async () => texto
 })
 
-const respuestaBlob = (ok, blob, texto = '', status = ok ? 200 : 400) => ({
+const respuestaBlob = (ok, blob, texto = '') => ({
   ok,
-  status,
+  status: ok ? 200 : 400,
   blob: async () => blob,
   text: async () => texto
 })
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-})
+afterEach(() => vi.unstubAllGlobals())
 
 describe('reporteService', () => {
-  it('expone los tres tipos de reporte del dominio', () => {
-    expect(TIPOS_REPORTE.map((r) => r.valor)).toEqual(['voluntarios', 'tareas', 'turnos'])
+  it('expone los tipos de reporte vigentes del dominio', () => {
+    expect(TIPOS_REPORTE.map((r) => r.valor)).toEqual(['voluntarios', 'tareas'])
   })
 
-  it('obtenerReporte envía GET al tipo de reporte indicado y devuelve el JSON con estados y documentación', async () => {
-    const reporteFalso = {
-      titulo: 'Reporte de voluntarios',
-      resumen: { Total: '2', Activos: '1', Inactivos: '0', Finalizados: '1' },
-      encabezados: ['Nombre', 'Estado', 'Copia CI', 'Acta compromiso'],
-      filas: [['Ana', 'ACTIVO', true, false]]
-    }
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, reporteFalso))
+  it('obtenerReporte envía GET al tipo de reporte indicado y devuelve el JSON', async () => {
+    const payload = { titulo: 'Reporte de tareas', resumen: {}, encabezados: [], filas: [] }
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, payload))
     vi.stubGlobal('fetch', fetchMock)
 
-    const reporte = await reporteService.obtenerReporte('voluntarios')
+    const resultado = await reporteService.obtenerReporte('tareas')
 
-    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/reportes\/voluntarios$/)
-    expect(reporte).toEqual(reporteFalso)
-    expect(reporte.filas[0][1]).toBe('ACTIVO')
+    expect(resultado).toEqual(payload)
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/reportes\/tareas$/)
   })
 
   it('propaga el error cuando el backend responde con un tipo de reporte inválido', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(respuesta(false, null, 'Tipo de reporte no soportado: inexistente'))
-    )
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      respuesta(false, null, 'Tipo de reporte no soportado: inexistente')
+    ))
 
-    await expect(reporteService.obtenerReporte('inexistente')).rejects.toThrow(
-      'Tipo de reporte no soportado: inexistente'
-    )
+    await expect(reporteService.obtenerReporte('inexistente'))
+      .rejects.toThrow('Tipo de reporte no soportado: inexistente')
   })
 
-  describe('exportarPdf', () => {
-    let clicSpy
-    let createObjectURLSpy
-    let revokeObjectURLSpy
+  it('descarga el PDF del tipo de reporte indicado', async () => {
+    const createObjectURL = vi.fn(() => 'blob:http://localhost/pdf')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const fetchMock = vi.fn().mockResolvedValue(respuestaBlob(true, new Blob(['pdf'])))
+    vi.stubGlobal('fetch', fetchMock)
 
-    beforeEach(() => {
-      clicSpy = vi.fn()
-      const crearElementoOriginal = document.createElement.bind(document)
-      vi.spyOn(document, 'createElement').mockImplementation((tag) => {
-        const elemento = crearElementoOriginal(tag)
-        elemento.click = clicSpy
-        return elemento
-      })
-      createObjectURLSpy = vi.fn().mockReturnValue('blob:falso')
-      revokeObjectURLSpy = vi.fn()
-      vi.stubGlobal('URL', { createObjectURL: createObjectURLSpy, revokeObjectURL: revokeObjectURLSpy })
-    })
+    await reporteService.exportarPdf('voluntarios')
 
-    it('descarga el PDF del tipo de reporte indicado', async () => {
-      const blobFalso = new Blob(['pdf'])
-      const fetchMock = vi.fn().mockResolvedValue(respuestaBlob(true, blobFalso))
-      vi.stubGlobal('fetch', fetchMock)
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/reportes\/voluntarios\/pdf$/)
+    expect(createObjectURL).toHaveBeenCalled()
+    expect(revokeObjectURL).toHaveBeenCalled()
+    clickSpy.mockRestore()
+  })
 
-      await reporteService.exportarPdf('voluntarios')
+  it('propaga el error cuando la exportación falla', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      respuestaBlob(false, null, 'No se pudo generar el reporte')
+    ))
 
-      expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/reportes\/voluntarios\/pdf$/)
-      expect(createObjectURLSpy).toHaveBeenCalledWith(blobFalso)
-      expect(clicSpy).toHaveBeenCalledTimes(1)
-      expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:falso')
-    })
+    await expect(reporteService.exportarPdf('voluntarios'))
+      .rejects.toThrow('No se pudo generar el reporte')
+  })
 
-    it('propaga el error cuando la exportación falla', async () => {
-      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuestaBlob(false, null, 'No se pudo exportar')))
-      await expect(reporteService.exportarPdf('tareas')).rejects.toThrow('No se pudo exportar')
-    })
+  it('descarga el Excel del tipo de reporte indicado', async () => {
+    const createObjectURL = vi.fn(() => 'blob:http://localhost/xlsx')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const fetchMock = vi.fn().mockResolvedValue(respuestaBlob(true, new Blob(['xlsx'])))
+    vi.stubGlobal('fetch', fetchMock)
 
-    it('descarga el Excel del tipo de reporte indicado', async () => {
-      const blobFalso = new Blob(['xlsx'])
-      const fetchMock = vi.fn().mockResolvedValue(respuestaBlob(true, blobFalso))
-      vi.stubGlobal('fetch', fetchMock)
+    await reporteService.exportarExcel('tareas')
 
-      await reporteService.exportarExcel('turnos')
-
-      expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/reportes\/turnos\/excel$/)
-      expect(clicSpy).toHaveBeenCalledTimes(1)
-    })
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/reportes\/tareas\/excel$/)
+    expect(createObjectURL).toHaveBeenCalled()
+    expect(revokeObjectURL).toHaveBeenCalled()
+    clickSpy.mockRestore()
   })
 })

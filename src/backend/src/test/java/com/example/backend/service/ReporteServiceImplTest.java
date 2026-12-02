@@ -3,7 +3,6 @@ package com.example.backend.service;
 import com.example.backend.dto.ReporteTablaDTO;
 import com.example.backend.model.CategoriaTarea;
 import com.example.backend.model.Tarea;
-import com.example.backend.model.Turno;
 import com.example.backend.model.Voluntario;
 import com.example.backend.repository.TareaRepository;
 import com.example.backend.service.impl.ReporteServiceImpl;
@@ -15,7 +14,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,8 +27,6 @@ class ReporteServiceImplTest {
     private VoluntarioService voluntarioService;
     @Mock
     private TareaRepository tareaRepository;
-    @Mock
-    private TurnoService turnoService;
 
     @InjectMocks
     private ReporteServiceImpl reporteService;
@@ -82,7 +78,6 @@ class ReporteServiceImplTest {
         assertEquals(13, reporte.encabezados().size());
         assertEquals(2, reporte.filas().size());
 
-        // Alvarez antes que Zambrano
         assertEquals("Alvarez", reporte.filas().get(0).get(1));
         assertEquals("UMSA", reporte.filas().get(0).get(5));
         assertEquals(Voluntario.VINCULACION_PASANTE, reporte.filas().get(0).get(7));
@@ -128,34 +123,5 @@ class ReporteServiceImplTest {
         assertEquals("Pendiente", fila.get(2));
         assertEquals(0, fila.get(3));
         assertInstanceOf(Integer.class, fila.get(3));
-    }
-
-    @Test
-    void reporteTurnos_resumenSumaCuposYCalculaLibresPorFila() {
-        Turno turno1 = Turno.builder()
-                .fecha(LocalDate.of(2026, 4, 1)).horaInicio(LocalTime.of(9, 0)).horaFin(LocalTime.of(12, 0))
-                .actividad("Entrega de alimentos").estado("ACTIVO")
-                .cuposTotales(10).cuposOcupados(4)
-                .build();
-        Turno turno2 = Turno.builder()
-                .fecha(LocalDate.of(2026, 4, 2)).horaInicio(LocalTime.of(14, 0)).horaFin(LocalTime.of(17, 0))
-                .actividad("Clasificación de donaciones").estado("ACTIVO")
-                .cuposTotales(5).cuposOcupados(5)
-                .build();
-        when(turnoService.listarTurnos()).thenReturn(List.of(turno1, turno2));
-
-        ReporteTablaDTO reporte = reporteService.reporteTurnos();
-
-        assertEquals("Reporte de turnos", reporte.titulo());
-        assertEquals("2", reporte.resumen().get("Total turnos"));
-        assertEquals("15", reporte.resumen().get("Cupos totales"));
-        assertEquals("9", reporte.resumen().get("Cupos ocupados"));
-        assertEquals("6", reporte.resumen().get("Cupos libres"));
-
-        List<Object> fila = reporte.filas().get(0);
-        assertEquals(LocalDate.of(2026, 4, 1), fila.get(0));
-        assertEquals(10, fila.get(5));
-        assertEquals(4, fila.get(6));
-        assertEquals(6, fila.get(7));
     }
 }

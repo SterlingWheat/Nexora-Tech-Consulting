@@ -69,7 +69,7 @@ class ReporteRoleAccessTest {
 
     @Test
     void gestorDeTareasNoPuedeConsultarLosReportes() throws Exception {
-        mockMvc.perform(get("/api/reportes/turnos").with(user("gestor").roles("GESTOR_TAREAS")))
+        mockMvc.perform(get("/api/reportes/tareas").with(user("gestor").roles("GESTOR_TAREAS")))
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(reporteService);
@@ -77,7 +77,7 @@ class ReporteRoleAccessTest {
 
     @Test
     void gestorDeTareasNoPuedeExportarReportes() throws Exception {
-        mockMvc.perform(get("/api/reportes/turnos/pdf").with(user("gestor").roles("GESTOR_TAREAS")))
+        mockMvc.perform(get("/api/reportes/tareas/pdf").with(user("gestor").roles("GESTOR_TAREAS")))
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(reporteService, pdfExportService);

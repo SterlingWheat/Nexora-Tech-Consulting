@@ -40,6 +40,8 @@ describe('App', () => {
       expect(wrapper.find('a[href="/configuracion-ti"]').exists()).toBe(canManageTI)
 
       expect(wrapper.find('a[href="/calendario-disponibilidad"]').exists()).toBe(false)
+      expect(wrapper.find('a[href="/turnos"]').exists()).toBe(false)
+      expect(wrapper.find('a[href="/turnos/calendario"]').exists()).toBe(false)
       if (wrapper.find('a[href="/calendario-horarios"]').exists()) {
         expect(wrapper.find('a[href="/calendario-horarios"]').exists()).toBe(canViewHorarios)
       }
