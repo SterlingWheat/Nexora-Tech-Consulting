@@ -2,11 +2,9 @@ package com.example.backend.service.impl;
 
 import com.example.backend.dto.ReporteTablaDTO;
 import com.example.backend.model.Tarea;
-import com.example.backend.model.Turno;
 import com.example.backend.model.Voluntario;
 import com.example.backend.repository.TareaRepository;
 import com.example.backend.service.ReporteService;
-import com.example.backend.service.TurnoService;
 import com.example.backend.service.VoluntarioService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -25,7 +23,6 @@ public class ReporteServiceImpl implements ReporteService {
 
     private final VoluntarioService voluntarioService;
     private final TareaRepository tareaRepository;
-    private final TurnoService turnoService;
 
     @Override
     @Transactional(readOnly = true)
@@ -118,42 +115,6 @@ public class ReporteServiceImpl implements ReporteService {
                 .toList();
 
         return new ReporteTablaDTO("Reporte de tareas", resumen, encabezados, filas);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ReporteTablaDTO reporteTurnos() {
-        List<String> encabezados = List.of(
-                "Fecha", "Hora inicio", "Hora fin", "Actividad", "Estado", "Cupos totales", "Cupos ocupados", "Cupos libres"
-        );
-
-        List<Turno> turnos = new ArrayList<>(turnoService.listarTurnos());
-        turnos.sort(Comparator.comparing(Turno::getFecha, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(Turno::getHoraInicio, Comparator.nullsLast(Comparator.naturalOrder())));
-
-        int cuposTotales = turnos.stream().mapToInt(t -> t.getCuposTotales() == null ? 0 : t.getCuposTotales()).sum();
-        int cuposOcupados = turnos.stream().mapToInt(t -> t.getCuposOcupados() == null ? 0 : t.getCuposOcupados()).sum();
-
-        Map<String, String> resumen = new LinkedHashMap<>();
-        resumen.put("Total turnos", String.valueOf(turnos.size()));
-        resumen.put("Cupos totales", String.valueOf(cuposTotales));
-        resumen.put("Cupos ocupados", String.valueOf(cuposOcupados));
-        resumen.put("Cupos libres", String.valueOf(cuposTotales - cuposOcupados));
-
-        List<List<Object>> filas = turnos.stream()
-                .map(t -> List.<Object>of(
-                        t.getFecha() == null ? "" : t.getFecha(),
-                        t.getHoraInicio() == null ? "" : t.getHoraInicio(),
-                        t.getHoraFin() == null ? "" : t.getHoraFin(),
-                        valorOTexto(t.getActividad()),
-                        valorOTexto(t.getEstado()),
-                        t.getCuposTotales() == null ? 0 : t.getCuposTotales(),
-                        t.getCuposOcupados() == null ? 0 : t.getCuposOcupados(),
-                        t.getCuposLibres()
-                ))
-                .toList();
-
-        return new ReporteTablaDTO("Reporte de turnos", resumen, encabezados, filas);
     }
 
     private static String valorOTexto(String valor) {

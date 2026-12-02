@@ -8,6 +8,6 @@ public record DashboardMetricsDTO(
         Long voluntariosInactivos,
         Long tareasAbiertas,
         List<ConteoPorEstadoDTO> tareasPorEstado,
-        Long turnosProximos,
+        Long horariosActivos,
         Long asignacionesPendientes) {
 }

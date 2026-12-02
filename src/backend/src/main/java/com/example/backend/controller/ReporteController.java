@@ -14,8 +14,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// RF-45/46/47 (KAN-56/58): reportes de voluntarios, tareas y turnos para el Administrador,
-// con su resumen y detalle en pantalla, y su exportación a PDF y Excel.
 @RestController
 @RequestMapping("/api/reportes")
 @RequiredArgsConstructor
@@ -48,7 +46,6 @@ public class ReporteController {
         return switch (tipo) {
             case "voluntarios" -> reporteService.reporteVoluntarios();
             case "tareas" -> reporteService.reporteTareas();
-            case "turnos" -> reporteService.reporteTurnos();
             default -> throw new IllegalArgumentException("Tipo de reporte no soportado: " + tipo);
         };
     }

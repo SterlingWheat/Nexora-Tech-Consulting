@@ -4,16 +4,13 @@ import com.example.backend.dto.ConteoPorEstadoDTO;
 import com.example.backend.dto.DashboardMetricsDTO;
 import com.example.backend.model.Tarea;
 import com.example.backend.repository.AsignacionTareaRepository;
-import com.example.backend.repository.AsignacionTurnoRepository;
+import com.example.backend.repository.HorarioVoluntarioRepository;
 import com.example.backend.repository.TareaRepository;
-import com.example.backend.repository.TurnoRepository;
 import com.example.backend.repository.VoluntarioRepository;
 import com.example.backend.service.DashboardService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -22,24 +19,18 @@ public class DashboardServiceImpl implements DashboardService {
 
     private final VoluntarioRepository voluntarioRepository;
     private final TareaRepository tareaRepository;
-    private final TurnoRepository turnoRepository;
     private final AsignacionTareaRepository asignacionTareaRepository;
-    private final AsignacionTurnoRepository asignacionTurnoRepository;
-    private final Clock clock;
+    private final HorarioVoluntarioRepository horarioVoluntarioRepository;
 
     public DashboardServiceImpl(
             VoluntarioRepository voluntarioRepository,
             TareaRepository tareaRepository,
-            TurnoRepository turnoRepository,
             AsignacionTareaRepository asignacionTareaRepository,
-            AsignacionTurnoRepository asignacionTurnoRepository,
-            Clock clock) {
+            HorarioVoluntarioRepository horarioVoluntarioRepository) {
         this.voluntarioRepository = voluntarioRepository;
         this.tareaRepository = tareaRepository;
-        this.turnoRepository = turnoRepository;
         this.asignacionTareaRepository = asignacionTareaRepository;
-        this.asignacionTurnoRepository = asignacionTurnoRepository;
-        this.clock = clock;
+        this.horarioVoluntarioRepository = horarioVoluntarioRepository;
     }
 
     @Override
@@ -52,11 +43,9 @@ public class DashboardServiceImpl implements DashboardService {
                 .map(fila -> new ConteoPorEstadoDTO(fila.getEstado(), fila.getCantidad()))
                 .collect(Collectors.toList());
 
-        long turnosProximos = turnoRepository.countByFechaGreaterThanEqualAndEstadoNot(
-                LocalDate.now(clock), "CANCELADO");
+        long horariosActivos = horarioVoluntarioRepository.findActivosParaCalendario(null, null).size();
 
-        long asignacionesPendientes = asignacionTareaRepository.countPendientes(Tarea.ESTADOS_TERMINALES)
-                + asignacionTurnoRepository.countPendientes();
+        long asignacionesPendientes = asignacionTareaRepository.countPendientes(Tarea.ESTADOS_TERMINALES);
 
         long voluntariosNoActivos = Math.max(0L, totalVoluntarios - voluntariosActivos);
 
@@ -65,7 +54,7 @@ public class DashboardServiceImpl implements DashboardService {
                 voluntariosNoActivos,
                 tareaRepository.contarAbiertas(Tarea.ESTADOS_TERMINALES),
                 tareasPorEstado,
-                turnosProximos,
+                horariosActivos,
                 asignacionesPendientes);
     }
 }
