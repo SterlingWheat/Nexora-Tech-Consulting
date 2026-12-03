@@ -39,7 +39,7 @@ class DashboardRoleAccessTest {
     @Test
     void administradorPuedeConsultarLasMetricas() throws Exception {
         when(dashboardService.obtenerMetricas()).thenReturn(
-                new DashboardMetricsDTO(0L, 0L, 0L, List.of(), 0L, 0L));
+                new DashboardMetricsDTO(0L, 0L, 0L, 0L, List.of(), 0L, 0L));
 
         mockMvc.perform(get("/api/dashboard/metricas").with(user("admin").roles("ADMINISTRADOR")))
                 .andExpect(status().isOk());

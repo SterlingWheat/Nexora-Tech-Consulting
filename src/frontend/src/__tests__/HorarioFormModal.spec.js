@@ -32,6 +32,16 @@ describe('HorarioFormModal', () => {
     expect(wrapper.find('.modal-overlay').exists()).toBe(false)
   })
 
+  it('no incluye DOMINGO en las opciones del selector de dia de la semana', () => {
+    const wrapper = mount(HorarioFormModal, {
+      props: { visible: true, voluntarios: VOLUNTARIOS }
+    })
+
+    const valores = wrapper.findAll('#horarioDiaSemana option').map((o) => o.element.value)
+    expect(valores).not.toContain('DOMINGO')
+    expect(valores).toContain('SABADO')
+  })
+
   it('valida que horaFin sea posterior a horaInicio sin llamar al servicio', async () => {
     const wrapper = mount(HorarioFormModal, {
       props: { visible: true, voluntarios: VOLUNTARIOS }

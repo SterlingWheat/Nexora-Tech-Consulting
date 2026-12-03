@@ -20,10 +20,8 @@ public interface VoluntarioRepository extends JpaRepository<Voluntario, Integer>
 
     boolean existsByEmailIgnoreCaseAndIdVoluntarioNot(String email, Integer idVoluntario);
 
-    // Permite encontrar al voluntario que corresponde a un ID de usuario para sincronizar el estado
     Optional<Voluntario> findByUsuarioIdUsuario(Integer idUsuario);
 
-    // Búsqueda con soporte para texto, estado, día de horario activo y habilidad
     @Query("""
         SELECT DISTINCT v
         FROM Voluntario v
@@ -46,8 +44,16 @@ public interface VoluntarioRepository extends JpaRepository<Voluntario, Integer>
             @Param("habilidadId") Long habilidadId,
             Pageable pageable);
 
-    // RF-44 (KAN-49): activos reales con estado ACTIVO y cuenta activa (si tiene usuario asociado)
     @Query("SELECT COUNT(v) FROM Voluntario v LEFT JOIN v.usuario u " +
            "WHERE UPPER(v.estado) = 'ACTIVO' AND (u IS NULL OR UPPER(u.estado) = 'ACTIVO')")
     long contarActivos();
+
+    @Query("SELECT COUNT(v) FROM Voluntario v LEFT JOIN v.usuario u " +
+           "WHERE UPPER(v.estado) = 'INACTIVO' " +
+           "OR (UPPER(v.estado) = 'ACTIVO' AND u IS NOT NULL AND UPPER(u.estado) <> 'ACTIVO')")
+    long contarInactivos();
+
+    @Query("SELECT COUNT(v) FROM Voluntario v " +
+           "WHERE UPPER(v.estado) = 'FINALIZADO'")
+    long contarFinalizados();
 }

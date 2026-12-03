@@ -34,7 +34,7 @@ class DashboardControllerTest {
     @Test
     void getMetricas_devuelveLosIndicadoresActualizados() throws Exception {
         when(service.obtenerMetricas()).thenReturn(new DashboardMetricsDTO(
-                15L, 5L, 7L,
+                15L, 5L, 2L, 7L,
                 List.of(new ConteoPorEstadoDTO("Pendiente", 3L)),
                 4L, 6L));
 
@@ -42,6 +42,7 @@ class DashboardControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.voluntariosActivos").value(15))
                 .andExpect(jsonPath("$.voluntariosInactivos").value(5))
+                .andExpect(jsonPath("$.voluntariosFinalizados").value(2))
                 .andExpect(jsonPath("$.tareasAbiertas").value(7))
                 .andExpect(jsonPath("$.tareasPorEstado[0].estado").value("Pendiente"))
                 .andExpect(jsonPath("$.tareasPorEstado[0].cantidad").value(3))

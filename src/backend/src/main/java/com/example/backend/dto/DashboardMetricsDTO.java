@@ -6,6 +6,7 @@ import java.util.List;
 public record DashboardMetricsDTO(
         Long voluntariosActivos,
         Long voluntariosInactivos,
+        Long voluntariosFinalizados,
         Long tareasAbiertas,
         List<ConteoPorEstadoDTO> tareasPorEstado,
         Long horariosActivos,

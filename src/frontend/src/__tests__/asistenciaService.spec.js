@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { asistenciaService, ESTADOS_ASISTENCIA } from '../services/asistenciaService'
+import { asistenciaService, ESTADOS_ASISTENCIA, ESTADOS_ASISTENCIA_DIARIA } from '../services/asistenciaService'
 
 const respuesta = (ok, cuerpo, texto = cuerpo ? JSON.stringify(cuerpo) : '') => ({
   ok,
@@ -11,6 +11,43 @@ const respuesta = (ok, cuerpo, texto = cuerpo ? JSON.stringify(cuerpo) : '') => 
 afterEach(() => vi.unstubAllGlobals())
 
 describe('asistenciaService', () => {
+  it('obtenerPorDia consulta GET /api/asistencias/dia/{fecha}', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, []))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await asistenciaService.obtenerPorDia('2026-11-28')
+
+    const [url, opciones] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/api\/asistencias\/dia\/2026-11-28$/)
+    expect(opciones.method).toBe('GET')
+  })
+
+  it('guardarDiaria envia POST a /api/asistencias/diaria con el payload', async () => {
+    const payload = {
+      fecha: '2026-11-28',
+      finalizar: true,
+      registros: [
+        {
+          idVoluntario: 1,
+          idHorario: 10,
+          estadoAsistencia: 'PRESENTE',
+          horaEntrada: '09:30',
+          horaSalida: '12:00',
+          observaciones: null
+        }
+      ]
+    }
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, []))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await asistenciaService.guardarDiaria(payload)
+
+    const [url, opciones] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/api\/asistencias\/diaria$/)
+    expect(opciones.method).toBe('POST')
+    expect(JSON.parse(opciones.body)).toEqual(payload)
+  })
+
   it('registrar envia POST a /api/asistencias con el payload', async () => {
     const payload = {
       idVoluntario: 1,
@@ -38,7 +75,7 @@ describe('asistenciaService', () => {
       idVoluntario: 1,
       idHorario: 10,
       fechaAsistencia: '2026-11-28',
-      estadoAsistencia: 'TARDANZA'
+      estadoAsistencia: 'FALTA'
     }
     const fetchMock = vi.fn().mockResolvedValue(respuesta(true, { idAsistencia: 50, ...payload }))
     vi.stubGlobal('fetch', fetchMock)
@@ -88,9 +125,12 @@ describe('asistenciaService', () => {
     await expect(asistenciaService.registrar({})).rejects.toThrow('Ya existe un registro de asistencia')
   })
 
-  it('expone los estados de asistencia esperados', () => {
+  it('expone los estados de asistencia diaria esperados', () => {
+    expect(ESTADOS_ASISTENCIA_DIARIA.map((e) => e.valor)).toEqual([
+      'PRESENTE', 'FALTA', 'JUSTIFICADO'
+    ])
     expect(ESTADOS_ASISTENCIA.map((e) => e.valor)).toEqual([
-      'PRESENTE', 'TARDANZA', 'AUSENTE', 'JUSTIFICADO'
+      'PRESENTE', 'FALTA', 'JUSTIFICADO', 'TARDANZA', 'AUSENTE'
     ])
   })
 })

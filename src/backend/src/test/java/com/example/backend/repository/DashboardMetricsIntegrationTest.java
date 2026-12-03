@@ -69,9 +69,11 @@ class DashboardMetricsIntegrationTest {
     }
 
     @Test
-    void contarActivos_cuentaSoloLosRealmenteActivos() {
+    void contarActivosInactivosYFinalizados_cuentaCadaEstadoConPrecision() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
-        long antes = voluntarioRepository.contarActivos();
+        long activosAntes = voluntarioRepository.contarActivos();
+        long inactivosAntes = voluntarioRepository.contarInactivos();
+        long finalizadosAntes = voluntarioRepository.contarFinalizados();
 
         Voluntario activoSinUsuario = nuevoVoluntario(sufijo + "-a", Voluntario.ESTADO_ACTIVO, null);
 
@@ -85,10 +87,14 @@ class DashboardMetricsIntegrationTest {
         nuevoVoluntario(sufijo + "-d", Voluntario.ESTADO_FINALIZADO, null);
         entityManager.clear();
 
-        long despues = voluntarioRepository.contarActivos();
+        long activosDespues = voluntarioRepository.contarActivos();
+        long inactivosDespues = voluntarioRepository.contarInactivos();
+        long finalizadosDespues = voluntarioRepository.contarFinalizados();
 
         assertTrue(voluntarioRepository.findById(activoSinUsuario.getIdVoluntario()).isPresent());
-        assertTrue(despues >= antes + 1);
+        assertTrue(activosDespues >= activosAntes + 1);
+        assertTrue(inactivosDespues >= inactivosAntes + 2);
+        assertTrue(finalizadosDespues >= finalizadosAntes + 1);
     }
 
     @Test

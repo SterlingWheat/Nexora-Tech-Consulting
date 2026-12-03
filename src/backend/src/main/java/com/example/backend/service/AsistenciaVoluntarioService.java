@@ -1,5 +1,6 @@
 package com.example.backend.service;
 
+import com.example.backend.dto.AsistenciaDiariaRequestDTO;
 import com.example.backend.dto.AsistenciaRequestDTO;
 import com.example.backend.dto.AsistenciaResponseDTO;
 
@@ -11,6 +12,10 @@ public interface AsistenciaVoluntarioService {
     AsistenciaResponseDTO registrarAsistencia(AsistenciaRequestDTO request, String emailAdministrador);
 
     AsistenciaResponseDTO actualizarAsistencia(Integer idAsistencia, AsistenciaRequestDTO request, String emailAdministrador);
+
+    List<AsistenciaResponseDTO> obtenerAsistenciaPorDia(LocalDate fecha);
+
+    List<AsistenciaResponseDTO> guardarAsistenciaDiaria(AsistenciaDiariaRequestDTO request, String emailAdministrador);
 
     List<AsistenciaResponseDTO> obtenerHistorialPorVoluntario(
             Integer idVoluntario,

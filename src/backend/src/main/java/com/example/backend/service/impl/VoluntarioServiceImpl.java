@@ -11,6 +11,7 @@ import com.example.backend.model.Usuario;
 import com.example.backend.model.Voluntario;
 import com.example.backend.notification.AccountEmailNotificationEvent;
 import com.example.backend.repository.HabilidadRepository;
+import com.example.backend.repository.HorarioVoluntarioRepository;
 import com.example.backend.repository.RolRepository;
 import com.example.backend.repository.UsuarioRepository;
 import com.example.backend.repository.VoluntarioRepository;
@@ -50,19 +51,22 @@ public class VoluntarioServiceImpl implements VoluntarioService {
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
     private final HabilidadRepository habilidadRepository;
+    private final HorarioVoluntarioRepository horarioVoluntarioRepository;
 
     public VoluntarioServiceImpl(VoluntarioRepository voluntarioRepository,
                                  UsuarioRepository usuarioRepository,
                                  RolRepository rolRepository,
                                  PasswordEncoder passwordEncoder,
                                  ApplicationEventPublisher eventPublisher,
-                                 HabilidadRepository habilidadRepository) {
+                                 HabilidadRepository habilidadRepository,
+                                 HorarioVoluntarioRepository horarioVoluntarioRepository) {
         this.voluntarioRepository = voluntarioRepository;
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
         this.habilidadRepository = habilidadRepository;
+        this.horarioVoluntarioRepository = horarioVoluntarioRepository;
     }
 
     @Override
@@ -77,7 +81,6 @@ public class VoluntarioServiceImpl implements VoluntarioService {
             throw new ConflictException("Ya existe un voluntario registrado con el correo " + voluntario.getEmail());
         }
 
-        // En el registro inicial siempre inicia ACTIVO, sin fecha de conclusión y con documentación inicializada
         voluntario.setEstado(Voluntario.ESTADO_ACTIVO);
         voluntario.setFechaConclusion(null);
         if (voluntario.getFechaIngreso() == null) {
@@ -225,8 +228,10 @@ public class VoluntarioServiceImpl implements VoluntarioService {
                         "La fecha de salida/conclusión no puede ser anterior a la fecha de ingreso.");
             }
             voluntario.setFechaConclusion(fechaConclusion);
+            if (horarioVoluntarioRepository != null) {
+                horarioVoluntarioRepository.cerrarHorariosVigentesPorVoluntario(idVoluntario, fechaConclusion);
+            }
         } else {
-            // Al pasar a ACTIVO o INACTIVO (incluyendo reactivación desde FINALIZADO), se limpia la fecha de conclusión
             voluntario.setFechaConclusion(null);
         }
 

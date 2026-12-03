@@ -25,7 +25,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -56,7 +56,8 @@ class AsistenciaHistorialIntegrationTest {
                 voluntarioRepository,
                 usuarioRepository,
                 RELOJ);
-        horarioService = new HorarioVoluntarioServiceImpl(horarioRepository, voluntarioRepository);
+        horarioService = new HorarioVoluntarioServiceImpl(
+                horarioRepository, voluntarioRepository, asistenciaRepository);
     }
 
     private Voluntario nuevoVoluntarioActivo(String sufijo) {
@@ -102,13 +103,12 @@ class AsistenciaHistorialIntegrationTest {
                 .idVoluntario(voluntario.getIdVoluntario())
                 .idHorario(horario.getIdHorario())
                 .fechaAsistencia(LocalDate.of(2026, 11, 28))
-                .estadoAsistencia(AsistenciaVoluntario.ESTADO_TARDANZA)
-                .horaEntrada(LocalTime.of(9, 45))
-                .horaSalida(LocalTime.of(12, 0))
-                .observaciones("Llegó 15 min tarde")
+                .estadoAsistencia(AsistenciaVoluntario.ESTADO_FALTA)
+                .horaEntrada(null)
+                .horaSalida(null)
+                .observaciones("No asistió")
                 .build(), null);
 
-        // Desactivar horario y finalizar voluntariado
         horarioService.cambiarEstadoHorario(horario.getIdHorario(), false);
         voluntario.setEstado(Voluntario.ESTADO_FINALIZADO);
         voluntario.setFechaConclusion(LocalDate.of(2026, 11, 30));
@@ -120,7 +120,7 @@ class AsistenciaHistorialIntegrationTest {
 
         assertEquals(2, historial.size());
         assertEquals(LocalDate.of(2026, 11, 28), historial.get(0).getFechaAsistencia());
-        assertEquals(AsistenciaVoluntario.ESTADO_TARDANZA, historial.get(0).getEstadoAsistencia());
+        assertEquals(AsistenciaVoluntario.ESTADO_FALTA, historial.get(0).getEstadoAsistencia());
         assertEquals(LocalDate.of(2026, 11, 21), historial.get(1).getFechaAsistencia());
         assertEquals(AsistenciaVoluntario.ESTADO_PRESENTE, historial.get(1).getEstadoAsistencia());
         assertEquals(LocalTime.of(9, 30), historial.get(1).getHoraInicioProgramada());

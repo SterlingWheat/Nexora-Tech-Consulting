@@ -24,4 +24,7 @@ public class CalendarioHorarioFranjaDTO {
     private LocalTime horaInicio;
     private LocalTime horaFin;
     private String observaciones;
+
+    @Builder.Default
+    private boolean historico = false;
 }

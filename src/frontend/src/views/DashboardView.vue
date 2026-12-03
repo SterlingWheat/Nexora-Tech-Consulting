@@ -38,20 +38,56 @@
 
         <div class="dash-graficos">
           <div class="dash-grafico-tarjeta">
-            <span class="dash-grafico-titulo">Voluntarios</span>
+            <div class="dash-grafico-cabecera">
+              <span class="dash-grafico-titulo">Voluntarios por estado</span>
+              <span class="dash-grafico-total">Total: {{ totalVoluntarios }}</span>
+            </div>
+
             <div class="dash-barra-apilada">
               <div
                 class="dash-segmento dash-segmento-activo"
                 :style="{ width: porcentaje(metricas.voluntariosActivos, totalVoluntarios) + '%' }"
+                :title="`Activos: ${metricas.voluntariosActivos}`"
               ></div>
               <div
                 class="dash-segmento dash-segmento-inactivo"
                 :style="{ width: porcentaje(metricas.voluntariosInactivos, totalVoluntarios) + '%' }"
+                :title="`Inactivos: ${metricas.voluntariosInactivos}`"
+              ></div>
+              <div
+                class="dash-segmento dash-segmento-finalizado"
+                :style="{ width: porcentaje(voluntariosFinalizados, totalVoluntarios) + '%' }"
+                :title="`Finalizados: ${voluntariosFinalizados}`"
               ></div>
             </div>
+
             <div class="dash-leyenda">
-              <span class="dash-leyenda-item"><i class="dash-punto dash-punto-activo"></i> Activos ({{ metricas.voluntariosActivos }})</span>
-              <span class="dash-leyenda-item"><i class="dash-punto dash-punto-inactivo"></i> Inactivos ({{ metricas.voluntariosInactivos }})</span>
+              <button
+                type="button"
+                class="dash-leyenda-btn"
+                @click="irA('/voluntarios', { estado: 'activos' })"
+              >
+                <i class="dash-punto dash-punto-activo"></i>
+                <span>Activos ({{ metricas.voluntariosActivos }})</span>
+              </button>
+
+              <button
+                type="button"
+                class="dash-leyenda-btn"
+                @click="irA('/voluntarios', { estado: 'inactivos' })"
+              >
+                <i class="dash-punto dash-punto-inactivo"></i>
+                <span>Inactivos ({{ metricas.voluntariosInactivos }})</span>
+              </button>
+
+              <button
+                type="button"
+                class="dash-leyenda-btn"
+                @click="irA('/voluntarios', { estado: 'finalizados' })"
+              >
+                <i class="dash-punto dash-punto-finalizado"></i>
+                <span>Finalizados ({{ voluntariosFinalizados }})</span>
+              </button>
             </div>
           </div>
 
@@ -88,8 +124,16 @@ const metricas = ref(null)
 const cargando = ref(true)
 const error = ref('')
 
+const voluntariosFinalizados = computed(() =>
+  metricas.value ? Number(metricas.value.voluntariosFinalizados || 0) : 0
+)
+
 const totalVoluntarios = computed(() =>
-  metricas.value ? metricas.value.voluntariosActivos + metricas.value.voluntariosInactivos : 0
+  metricas.value
+    ? Number(metricas.value.voluntariosActivos || 0)
+      + Number(metricas.value.voluntariosInactivos || 0)
+      + voluntariosFinalizados.value
+    : 0
 )
 
 const maxTareasPorEstado = computed(() => {
@@ -224,6 +268,13 @@ onMounted(cargarMetricas)
   box-shadow: 0 15px 40px rgba(81, 72, 62, 0.05);
 }
 
+.dash-grafico-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
 .dash-grafico-titulo {
   display: block;
   font-size: 11px;
@@ -232,6 +283,16 @@ onMounted(cargarMetricas)
   color: var(--verde-oscuro);
   text-transform: uppercase;
   margin-bottom: 16px;
+}
+
+.dash-grafico-cabecera .dash-grafico-titulo {
+  margin-bottom: 0;
+}
+
+.dash-grafico-total {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-suave);
 }
 
 .dash-sin-datos { color: var(--texto-suave); font-size: 13px; }
@@ -246,20 +307,41 @@ onMounted(cargarMetricas)
 }
 
 .dash-segmento-activo { background: var(--verde-oscuro); }
-.dash-segmento-inactivo { background: var(--durazno); }
+.dash-segmento-inactivo { background: #D96B5C; }
+.dash-segmento-finalizado { background: #8C857B; }
 
 .dash-leyenda {
   display: flex;
-  gap: 18px;
-  margin-top: 14px;
-  font-size: 12px;
-  color: var(--texto-suave);
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
 }
 
-.dash-leyenda-item { display: inline-flex; align-items: center; gap: 6px; }
+.dash-leyenda-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid var(--crema);
+  border-radius: 20px;
+  background: var(--crema-claro);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.dash-leyenda-btn:hover {
+  background: var(--crema);
+  border-color: var(--salvia-claro);
+}
+
 .dash-punto { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 .dash-punto-activo { background: var(--verde-oscuro); }
-.dash-punto-inactivo { background: var(--durazno); }
+.dash-punto-inactivo { background: #D96B5C; }
+.dash-punto-finalizado { background: #8C857B; }
 
 .dash-barras-horizontales {
   display: flex;

@@ -6,12 +6,21 @@
           <span class="calh-etiqueta">CALENDARIO DE HORARIOS DE VOLUNTARIOS</span>
           <h1>Visualiza y gestiona los <em>horarios mensuales.</em></h1>
           <p class="calh-descripcion">
-            Consulta los patrones recurrentes de voluntarios activos a lo largo del mes, registra o modifica
-            horarios y controla la asistencia de los voluntarios.
+            Consulta los patrones recurrentes de voluntarios activos y el historial de finalizados a lo largo del mes,
+            registra o modifica horarios y controla la asistencia de los voluntarios.
           </p>
         </div>
 
         <div class="calh-acciones-principales">
+          <button
+            v-if="esAdministrador"
+            type="button"
+            class="calh-boton-asistencia-hoy"
+            @click="abrirAsistenciaHoy"
+          >
+            Tomar asistencia de hoy
+          </button>
+
           <button
             v-if="puedeGestionarHorarios"
             type="button"
@@ -107,12 +116,25 @@
             v-for="dia in diasMes"
             :key="aISO(dia)"
             class="calh-dia"
-            :class="{ 'calh-dia-hoy': aISO(dia) === hoyISO }"
+            :class="{
+              'calh-dia-hoy': aISO(dia) === hoyISO,
+              'calh-dia-asistencia-finalizada': tieneAsistenciaFinalizada(aISO(dia))
+            }"
           >
             <div class="calh-dia-encabezado">
-              <span>{{ etiquetaDiaCorto(dia) }}</span>
+              <div class="calh-dia-titulo-grupo">
+                <span>{{ etiquetaDiaCorto(dia) }}</span>
+                <span
+                  v-if="tieneAsistenciaFinalizada(aISO(dia))"
+                  class="calh-badge-asistencia-dia"
+                  title="Asistencia registrada y finalizada"
+                >
+                  &#10003; Asistencia
+                </span>
+              </div>
+
               <button
-                v-if="puedeGestionarHorarios"
+                v-if="puedeGestionarHorarios && !esDomingo(dia)"
                 type="button"
                 class="calh-btn-mini"
                 :title="`Agregar horario para ${etiquetaDiaCorto(dia)}`"
@@ -130,14 +152,18 @@
               v-for="occ in ocurrenciasDelDia(dia)"
               :key="`${occ.idHorario}-${occ.fecha}`"
               class="calh-tarjeta-horario"
+              :class="{ 'calh-tarjeta-historica': Boolean(occ.historico) }"
             >
               <div class="calh-tarjeta-info">
-                <strong>{{ occ.nombreVoluntario }} {{ occ.apellidoVoluntario }}</strong>
+                <div class="calh-tarjeta-nombre-fila">
+                  <strong>{{ occ.nombreVoluntario }} {{ occ.apellidoVoluntario }}</strong>
+                  <span v-if="occ.historico" class="calh-badge-historico">Anterior</span>
+                </div>
                 <span>{{ recortarHora(occ.horaInicio) }} &ndash; {{ recortarHora(occ.horaFin) }}</span>
                 <small v-if="occ.observaciones" class="calh-obs">{{ occ.observaciones }}</small>
               </div>
 
-              <div class="calh-tarjeta-acciones">
+              <div class="calh-tarjeta-acciones" v-if="!occ.historico">
                 <button
                   v-if="puedeGestionarHorarios"
                   type="button"
@@ -183,6 +209,13 @@
       @close="cerrarModalAsistencia"
       @guardada="cargarCalendario"
     />
+
+    <AsistenciaDiariaModal
+      :visible="modalAsistenciaDiariaVisible"
+      :fecha="fechaAsistenciaDiaria"
+      @close="cerrarModalAsistenciaDiaria"
+      @guardada="cargarCalendario"
+    />
   </section>
 </template>
 
@@ -194,6 +227,7 @@ import { voluntarioService } from '../services/voluntarioService'
 import { habilidadService } from '../services/habilidadService'
 import HorarioFormModal from '../components/HorarioFormModal.vue'
 import AsistenciaFormModal from '../components/AsistenciaFormModal.vue'
+import AsistenciaDiariaModal from '../components/AsistenciaDiariaModal.vue'
 
 const CABECERA_DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
@@ -206,7 +240,7 @@ const esAdministrador = computed(() => authStore.rol === 'ADMINISTRADOR')
 
 const fechaActual = new Date()
 const anio = ref(fechaActual.getFullYear())
-const mes = ref(fechaActual.getMonth() + 1) // 1..12
+const mes = ref(fechaActual.getMonth() + 1)
 
 const voluntarios = ref([])
 const habilidades = ref([])
@@ -215,6 +249,7 @@ const habilidadId = ref('')
 const diaFiltro = ref('')
 
 const ocurrencias = ref([])
+const diasConAsistenciaFinalizada = ref([])
 const cargando = ref(true)
 const error = ref('')
 
@@ -224,6 +259,9 @@ const diaPorDefectoModal = ref('')
 
 const modalAsistenciaVisible = ref(false)
 const ocurrenciaParaAsistencia = ref(null)
+
+const modalAsistenciaDiariaVisible = ref(false)
+const fechaAsistenciaDiaria = ref('')
 
 const aISO = (d) => {
   const y = d.getFullYear()
@@ -237,6 +275,10 @@ const hoyISO = aISO(new Date())
 const recortarHora = (h) => (h ? String(h).slice(0, 5) : '')
 
 const esFechaFutura = (fechaIso) => fechaIso > hoyISO
+
+const esDomingo = (d) => d.getDay() === 0
+
+const tieneAsistenciaFinalizada = (iso) => diasConAsistenciaFinalizada.value.includes(iso)
 
 const voluntariosActivos = computed(() =>
   voluntarios.value.filter((v) => {
@@ -259,7 +301,6 @@ const diasMes = computed(() => {
   return lista
 })
 
-// Lunes = 0, Martes = 1, ..., Domingo = 6 para alinear siempre cada día bajo su columna correcta
 const espaciosInicialesMes = computed(() => {
   const primerDia = new Date(anio.value, mes.value - 1, 1).getDay()
   return primerDia === 0 ? 6 : primerDia - 1
@@ -312,14 +353,16 @@ const irAMesActual = () => {
 }
 
 const diaSemanaDesdeFecha = (d) => {
-  const jsDay = d.getDay() // 0 dom .. 6 sab
+  const jsDay = d.getDay()
   const mapa = ['DOMINGO', 'LUNES', 'MARTES', 'MIERCOLES', 'JUEVES', 'VIERNES', 'SABADO']
   return mapa[jsDay]
 }
 
 const abrirNuevoHorario = (dia = null) => {
+  if (dia && esDomingo(dia)) return
   horarioEnEdicion.value = null
-  diaPorDefectoModal.value = dia ? diaSemanaDesdeFecha(dia) : 'SABADO'
+  const candidato = dia ? diaSemanaDesdeFecha(dia) : 'SABADO'
+  diaPorDefectoModal.value = candidato === 'DOMINGO' ? 'SABADO' : candidato
   modalHorarioVisible.value = true
 }
 
@@ -352,6 +395,15 @@ const cerrarModalAsistencia = () => {
   ocurrenciaParaAsistencia.value = null
 }
 
+const abrirAsistenciaHoy = () => {
+  fechaAsistenciaDiaria.value = hoyISO
+  modalAsistenciaDiariaVisible.value = true
+}
+
+const cerrarModalAsistenciaDiaria = () => {
+  modalAsistenciaDiariaVisible.value = false
+}
+
 const cargarCatalogos = async () => {
   try {
     voluntarios.value = await voluntarioService.obtenerVoluntarios()
@@ -377,9 +429,13 @@ const cargarCalendario = async () => {
       habilidadId: habilidadId.value || undefined
     })
     ocurrencias.value = Array.isArray(respuesta?.ocurrencias) ? respuesta.ocurrencias : []
+    diasConAsistenciaFinalizada.value = Array.isArray(respuesta?.diasConAsistenciaFinalizada)
+      ? respuesta.diasConAsistenciaFinalizada.map((d) => String(d).slice(0, 10))
+      : []
   } catch (err) {
     error.value = err.message
     ocurrencias.value = []
+    diasConAsistenciaFinalizada.value = []
   } finally {
     cargando.value = false
   }
@@ -443,6 +499,30 @@ onMounted(async () => {
   color: var(--texto-suave);
   font-size: 13px;
   line-height: 1.75;
+}
+
+.calh-acciones-principales {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.calh-boton-asistencia-hoy {
+  padding: 12px 20px;
+  border: 1px solid var(--verde-oscuro);
+  border-radius: 30px;
+  background: #F1F5EC;
+  color: var(--verde-oscuro);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s, background 0.2s;
+}
+
+.calh-boton-asistencia-hoy:hover {
+  transform: translateY(-2px);
+  background: #E8F2E5;
 }
 
 .calh-boton-primario {
@@ -598,19 +678,43 @@ onMounted(async () => {
   background: #fbfdf9;
 }
 
+.calh-dia-asistencia-finalizada {
+  border-color: #6B8E5E;
+  box-shadow: inset 0 3px 0 #50704B;
+}
+
 .calh-dia-encabezado {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 700;
   color: var(--verde-oscuro);
   text-transform: capitalize;
 }
 
+.calh-dia-titulo-grupo {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.calh-badge-asistencia-dia {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #E8F2E5;
+  color: #50704B;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: none;
+}
+
 .calh-btn-mini {
   width: 20px;
   height: 20px;
+  flex-shrink: 0;
   border-radius: 50%;
   border: 1px solid var(--salvia-claro);
   background: white;
@@ -641,12 +745,39 @@ onMounted(async () => {
   gap: 6px;
 }
 
+.calh-tarjeta-historica {
+  background: #EFEFED;
+  border-color: #D6D4D0;
+  color: var(--texto-suave);
+}
+
+.calh-tarjeta-nombre-fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.calh-badge-historico {
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #DCDAD5;
+  color: #5E5B55;
+  font-size: 9px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
 .calh-tarjeta-info {
   display: flex;
   flex-direction: column;
   gap: 2px;
   font-size: 11px;
   color: var(--texto);
+}
+
+.calh-tarjeta-historica .calh-tarjeta-info {
+  color: var(--texto-suave);
 }
 
 .calh-tarjeta-info span {

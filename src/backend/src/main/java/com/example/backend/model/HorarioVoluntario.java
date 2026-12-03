@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
@@ -15,7 +16,8 @@ import java.time.LocalTime;
         name = "horario_voluntario",
         indexes = {
                 @Index(name = "idx_horario_voluntario_voluntario_activo", columnList = "id_voluntario, activo"),
-                @Index(name = "idx_horario_voluntario_dia_activo", columnList = "dia_semana, activo")
+                @Index(name = "idx_horario_voluntario_dia_activo", columnList = "dia_semana, activo"),
+                @Index(name = "idx_horario_voluntario_vigencia", columnList = "fecha_fin_vigencia")
         }
 )
 @Data
@@ -47,6 +49,9 @@ public class HorarioVoluntario {
     @Column(name = "activo", nullable = false)
     @Builder.Default
     private Boolean activo = true;
+
+    @Column(name = "fecha_fin_vigencia")
+    private LocalDate fechaFinVigencia;
 
     @Column(name = "observaciones", columnDefinition = "TEXT")
     private String observaciones;

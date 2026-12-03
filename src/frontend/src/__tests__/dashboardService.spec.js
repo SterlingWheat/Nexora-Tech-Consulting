@@ -10,9 +10,13 @@ afterEach(() => vi.unstubAllGlobals())
 describe('dashboardService', () => {
   it('obtenerMetricas consulta el endpoint de métricas del panel', async () => {
     const metricas = {
-      voluntariosActivos: 10, voluntariosInactivos: 2, tareasAbiertas: 5,
+      voluntariosActivos: 10,
+      voluntariosInactivos: 2,
+      voluntariosFinalizados: 1,
+      tareasAbiertas: 5,
       tareasPorEstado: [{ estado: 'Pendiente', cantidad: 3 }],
-      turnosProximos: 4, asignacionesPendientes: 6,
+      horariosActivos: 4,
+      asignacionesPendientes: 6
     }
     const fetchMock = vi.fn().mockResolvedValue(respuesta(true, metricas))
     vi.stubGlobal('fetch', fetchMock)
@@ -23,7 +27,7 @@ describe('dashboardService', () => {
     expect(resultado).toEqual(metricas)
   })
 
-  it('propaga el mensaje de error del backend (p. ej. acceso denegado)', async () => {
+  it('propaga el error del backend (p. ej. acceso denegado)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(false, null, 'Acceso denegado')))
 
     await expect(dashboardService.obtenerMetricas()).rejects.toThrow('Acceso denegado')

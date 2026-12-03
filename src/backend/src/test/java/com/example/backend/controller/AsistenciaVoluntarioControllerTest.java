@@ -1,7 +1,9 @@
 package com.example.backend.controller;
 
+import com.example.backend.dto.AsistenciaDiariaRequestDTO;
 import com.example.backend.dto.AsistenciaRequestDTO;
 import com.example.backend.dto.AsistenciaResponseDTO;
+//import com.example.backend.dto.RegistroAsistenciaDTO;
 import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.GlobalExceptionHandler;
@@ -50,6 +52,23 @@ class AsistenciaVoluntarioControllerTest {
             }
             """;
 
+    private static final String DIARIA_VALIDO_JSON = """
+            {
+              "fecha": "2026-11-28",
+              "finalizar": false,
+              "registros": [
+                {
+                  "idVoluntario": 1,
+                  "idHorario": 10,
+                  "estadoAsistencia": "PRESENTE",
+                  "horaEntrada": "09:30",
+                  "horaSalida": "12:00",
+                  "observaciones": null
+                }
+              ]
+            }
+            """;
+
     @Mock
     private AsistenciaVoluntarioService service;
 
@@ -80,8 +99,37 @@ class AsistenciaVoluntarioControllerTest {
                 .horaEntrada(LocalTime.of(9, 30))
                 .horaSalida(LocalTime.of(12, 0))
                 .observaciones("Asistió puntualmente")
+                .finalizada(false)
                 .registradoPor("Administrador")
                 .build();
+    }
+
+    @Test
+    void getPorDia_devuelve200ConVoluntariosProgramados() throws Exception {
+        when(service.obtenerAsistenciaPorDia(LocalDate.of(2026, 11, 28)))
+                .thenReturn(List.of(respuestaAsistencia()));
+
+        mvc.perform(get("/api/asistencias/dia/2026-11-28")
+                        .principal(authAdmin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idVoluntario").value(1))
+                .andExpect(jsonPath("$[0].estadoAsistencia").value("PRESENTE"))
+                .andExpect(jsonPath("$[0].finalizada").value(false));
+    }
+
+    @Test
+    void postGuardarDiaria_valido_devuelve200YPropagaUsuarioAutenticado() throws Exception {
+        when(service.guardarAsistenciaDiaria(any(AsistenciaDiariaRequestDTO.class), eq("admin@casaamandita.org")))
+                .thenReturn(List.of(respuestaAsistencia()));
+
+        mvc.perform(post("/api/asistencias/diaria")
+                        .principal(authAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DIARIA_VALIDO_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].idAsistencia").value(50));
+
+        verify(service).guardarAsistenciaDiaria(any(AsistenciaDiariaRequestDTO.class), eq("admin@casaamandita.org"));
     }
 
     @Test
@@ -150,6 +198,19 @@ class AsistenciaVoluntarioControllerTest {
                         .content(VALIDO_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idAsistencia").value(50));
+    }
+
+    @Test
+    void putActualizar_finalizada_devuelve400() throws Exception {
+        when(service.actualizarAsistencia(eq(50), any(AsistenciaRequestDTO.class), eq("admin@casaamandita.org")))
+                .thenThrow(new BusinessValidationException("La asistencia ya fue registrada y finalizada y no puede modificarse."));
+
+        mvc.perform(put("/api/asistencias/50")
+                        .principal(authAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALIDO_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("finalizada")));
     }
 
     @Test

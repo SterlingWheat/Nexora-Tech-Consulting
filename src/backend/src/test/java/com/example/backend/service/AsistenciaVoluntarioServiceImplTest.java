@@ -1,7 +1,9 @@
 package com.example.backend.service;
 
+import com.example.backend.dto.AsistenciaDiariaRequestDTO;
 import com.example.backend.dto.AsistenciaRequestDTO;
 import com.example.backend.dto.AsistenciaResponseDTO;
+import com.example.backend.dto.RegistroAsistenciaDTO;
 import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.ResourceNotFoundException;
@@ -84,7 +86,6 @@ class AsistenciaVoluntarioServiceImplTest {
     }
 
     private AsistenciaRequestDTO requestSabadoValido() {
-        // 2026-11-28 es Sábado
         return AsistenciaRequestDTO.builder()
                 .idVoluntario(1)
                 .idHorario(10)
@@ -121,6 +122,87 @@ class AsistenciaVoluntarioServiceImplTest {
         assertEquals(LocalTime.of(12, 0), resultado.getHoraFinProgramada());
         assertEquals("Admin Principal", resultado.getRegistradoPor());
         assertEquals("Sin novedad", resultado.getObservaciones());
+        assertFalse(resultado.getFinalizada());
+    }
+
+    @Test
+    void actualizarAsistencia_cuandoEstaFinalizada_lanzaBusinessValidationException() {
+        Voluntario ana = voluntarioActivo();
+        HorarioVoluntario horario = horarioSabado(ana);
+        AsistenciaVoluntario yaFinalizada = AsistenciaVoluntario.builder()
+                .idAsistencia(50)
+                .voluntario(ana)
+                .horario(horario)
+                .fechaAsistencia(LocalDate.of(2026, 11, 28))
+                .estadoAsistencia(AsistenciaVoluntario.ESTADO_PRESENTE)
+                .finalizada(true)
+                .build();
+
+        when(asistenciaRepository.findById(50)).thenReturn(Optional.of(yaFinalizada));
+
+        assertThrows(BusinessValidationException.class,
+                () -> service.actualizarAsistencia(50, requestSabadoValido(), "admin@test.com"));
+        verify(asistenciaRepository, never()).save(any());
+    }
+
+    @Test
+    void guardarAsistenciaDiaria_borradorYPosteriorFinalizacion_funcionaYBloqueaEdicion() {
+        Voluntario ana = voluntarioActivo();
+        HorarioVoluntario horario = horarioSabado(ana);
+        LocalDate sabado = LocalDate.of(2026, 11, 28);
+
+        when(voluntarioRepository.findById(1)).thenReturn(Optional.of(ana));
+        when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(horario));
+        when(asistenciaRepository.findByVoluntarioIdVoluntarioAndHorarioIdHorarioAndFechaAsistencia(1, 10, sabado))
+                .thenReturn(Optional.empty());
+        when(asistenciaRepository.save(any(AsistenciaVoluntario.class))).thenAnswer(inv -> {
+            AsistenciaVoluntario a = inv.getArgument(0);
+            if (a.getIdAsistencia() == null) a.setIdAsistencia(80);
+            return a;
+        });
+
+        AsistenciaDiariaRequestDTO borradorReq = AsistenciaDiariaRequestDTO.builder()
+                .fecha(sabado)
+                .finalizar(false)
+                .registros(List.of(RegistroAsistenciaDTO.builder()
+                        .idVoluntario(1)
+                        .idHorario(10)
+                        .estadoAsistencia(AsistenciaVoluntario.ESTADO_JUSTIFICADO)
+                        .build()))
+                .build();
+
+        List<AsistenciaResponseDTO> resBorrador = service.guardarAsistenciaDiaria(borradorReq, null);
+        assertEquals(1, resBorrador.size());
+        assertEquals("JUSTIFICADO", resBorrador.get(0).getEstadoAsistencia());
+        assertFalse(resBorrador.get(0).getFinalizada());
+
+        AsistenciaVoluntario guardadoBorrador = AsistenciaVoluntario.builder()
+                .idAsistencia(80)
+                .voluntario(ana)
+                .horario(horario)
+                .fechaAsistencia(sabado)
+                .horaInicioProgramada(horario.getHoraInicio())
+                .horaFinProgramada(horario.getHoraFin())
+                .estadoAsistencia(AsistenciaVoluntario.ESTADO_JUSTIFICADO)
+                .finalizada(false)
+                .build();
+
+        when(asistenciaRepository.findByVoluntarioIdVoluntarioAndHorarioIdHorarioAndFechaAsistencia(1, 10, sabado))
+                .thenReturn(Optional.of(guardadoBorrador));
+
+        AsistenciaDiariaRequestDTO finalizarReq = AsistenciaDiariaRequestDTO.builder()
+                .fecha(sabado)
+                .finalizar(true)
+                .registros(List.of(RegistroAsistenciaDTO.builder()
+                        .idVoluntario(1)
+                        .idHorario(10)
+                        .estadoAsistencia(AsistenciaVoluntario.ESTADO_FALTA)
+                        .build()))
+                .build();
+
+        List<AsistenciaResponseDTO> resFinal = service.guardarAsistenciaDiaria(finalizarReq, null);
+        assertEquals("FALTA", resFinal.get(0).getEstadoAsistencia());
+        assertTrue(resFinal.get(0).getFinalizada());
     }
 
     @Test
@@ -128,7 +210,7 @@ class AsistenciaVoluntarioServiceImplTest {
         Voluntario ana = voluntarioActivo();
         HorarioVoluntario horario = horarioSabado(ana);
         AsistenciaRequestDTO req = requestSabadoValido();
-        req.setFechaAsistencia(LocalDate.of(2026, 11, 27)); // Viernes, no Sábado
+        req.setFechaAsistencia(LocalDate.of(2026, 11, 27));
 
         when(voluntarioRepository.findById(1)).thenReturn(Optional.of(ana));
         when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(horario));
@@ -161,7 +243,7 @@ class AsistenciaVoluntarioServiceImplTest {
         Voluntario ana = voluntarioActivo();
         HorarioVoluntario horario = horarioSabado(ana);
         AsistenciaRequestDTO req = requestSabadoValido();
-        req.setFechaAsistencia(LocalDate.of(2026, 12, 5)); // Sábado futuro respecto al 30/11/2026
+        req.setFechaAsistencia(LocalDate.of(2026, 12, 5));
 
         when(voluntarioRepository.findById(1)).thenReturn(Optional.of(ana));
         when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(horario));
@@ -207,6 +289,7 @@ class AsistenciaVoluntarioServiceImplTest {
                 .horaInicioProgramada(LocalTime.of(9, 30))
                 .horaFinProgramada(LocalTime.of(12, 0))
                 .estadoAsistencia(AsistenciaVoluntario.ESTADO_PRESENTE)
+                .finalizada(true)
                 .build();
 
         when(voluntarioRepository.findById(1)).thenReturn(Optional.of(finalizado));
@@ -217,6 +300,7 @@ class AsistenciaVoluntarioServiceImplTest {
         assertEquals(1, historial.size());
         assertEquals("FINALIZADO", historial.get(0).getEstadoVoluntario());
         assertEquals("PRESENTE", historial.get(0).getEstadoAsistencia());
+        assertTrue(historial.get(0).getFinalizada());
     }
 
     @Test

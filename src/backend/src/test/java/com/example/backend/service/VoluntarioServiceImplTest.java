@@ -11,6 +11,7 @@ import com.example.backend.model.Usuario;
 import com.example.backend.model.Voluntario;
 import com.example.backend.notification.AccountEmailNotificationEvent;
 import com.example.backend.repository.HabilidadRepository;
+import com.example.backend.repository.HorarioVoluntarioRepository;
 import com.example.backend.repository.RolRepository;
 import com.example.backend.repository.UsuarioRepository;
 import com.example.backend.repository.VoluntarioRepository;
@@ -52,13 +53,21 @@ class VoluntarioServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private HabilidadRepository habilidadRepository;
+    @Mock
+    private HorarioVoluntarioRepository horarioVoluntarioRepository;
 
     private VoluntarioServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new VoluntarioServiceImpl(
-                repository, usuarioRepository, rolRepository, passwordEncoder, eventPublisher, habilidadRepository);
+                repository,
+                usuarioRepository,
+                rolRepository,
+                passwordEncoder,
+                eventPublisher,
+                habilidadRepository,
+                horarioVoluntarioRepository);
     }
 
     private Voluntario nuevo() {
@@ -71,7 +80,7 @@ class VoluntarioServiceImplTest {
         v.setInstitucion("  UCB ");
         v.setCarreraProfesion("  Ingeniería de Sistemas ");
         v.setFechaIngreso(LocalDate.of(2026, 3, 1));
-        v.setFechaConclusion(LocalDate.of(2026, 12, 31)); // Debe ignorarse en registro inicial
+        v.setFechaConclusion(LocalDate.of(2026, 12, 31));
         v.setTipoVinculacion("pasante");
         return v;
     }
@@ -259,7 +268,7 @@ class VoluntarioServiceImplTest {
     }
 
     @Test
-    void cambiarEstado_aFinalizadoConFechaSalidaValida_guardaFechaConclusion() {
+    void cambiarEstado_aFinalizadoConFechaSalidaValida_guardaFechaConclusionYCierraHorariosVigentes() {
         Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
                 .documento("111").email("ana@correo.com")
                 .fechaIngreso(LocalDate.of(2026, 2, 1))
@@ -274,6 +283,7 @@ class VoluntarioServiceImplTest {
         assertEquals(Voluntario.ESTADO_FINALIZADO, resultado.getEstado());
         assertFalse(resultado.getActivo());
         assertEquals(fechaSalida, resultado.getFechaConclusion());
+        verify(horarioVoluntarioRepository).cerrarHorariosVigentesPorVoluntario(1, fechaSalida);
     }
 
     @Test

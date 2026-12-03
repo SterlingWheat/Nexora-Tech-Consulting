@@ -28,6 +28,7 @@ describe('DashboardView', () => {
   function montar(metricas = {
     voluntariosActivos: 12,
     voluntariosInactivos: 3,
+    voluntariosFinalizados: 2,
     tareasAbiertas: 7,
     tareasPorEstado: [
       { estado: 'Pendiente', cantidad: 4 },
@@ -40,7 +41,7 @@ describe('DashboardView', () => {
     return mount(DashboardView)
   }
 
-  it('muestra los cuatro indicadores clave', async () => {
+  it('muestra los cuatro indicadores clave y el desglose de voluntarios activos, inactivos y finalizados', async () => {
     const wrapper = montar()
     await flushPromises()
 
@@ -52,6 +53,10 @@ describe('DashboardView', () => {
     expect(wrapper.text()).toContain('Horarios activos')
     expect(wrapper.text()).toContain('9')
     expect(wrapper.text()).toContain('Asignaciones pendientes')
+    expect(wrapper.text()).toContain('Activos (12)')
+    expect(wrapper.text()).toContain('Inactivos (3)')
+    expect(wrapper.text()).toContain('Finalizados (2)')
+    expect(wrapper.text()).toContain('Total: 17')
   })
 
   it('al hacer clic en "Voluntarios activos", navega a /voluntarios filtrado', async () => {

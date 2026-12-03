@@ -1,7 +1,9 @@
 package com.example.backend.service.impl;
 
+import com.example.backend.dto.AsistenciaDiariaRequestDTO;
 import com.example.backend.dto.AsistenciaRequestDTO;
 import com.example.backend.dto.AsistenciaResponseDTO;
+import com.example.backend.dto.RegistroAsistenciaDTO;
 import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.ResourceNotFoundException;
@@ -21,8 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -30,8 +35,7 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
 
     private static final Set<String> ESTADOS_ASISTENCIA_VALIDOS = Set.of(
             AsistenciaVoluntario.ESTADO_PRESENTE,
-            AsistenciaVoluntario.ESTADO_AUSENTE,
-            AsistenciaVoluntario.ESTADO_TARDANZA,
+            AsistenciaVoluntario.ESTADO_FALTA,
             AsistenciaVoluntario.ESTADO_JUSTIFICADO
     );
 
@@ -90,6 +94,7 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
                 .horaEntrada(request.getHoraEntrada())
                 .horaSalida(request.getHoraSalida())
                 .observaciones(normalizarObservaciones(request.getObservaciones()))
+                .finalizada(false)
                 .build();
 
         return aDTO(asistenciaRepository.save(entidad));
@@ -107,6 +112,11 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
 
         AsistenciaVoluntario existente = asistenciaRepository.findById(idAsistencia)
                 .orElseThrow(() -> new ResourceNotFoundException("Asistencia no encontrada con ID: " + idAsistencia));
+
+        if (Boolean.TRUE.equals(existente.getFinalizada())) {
+            throw new BusinessValidationException(
+                    "La asistencia ya fue registrada y finalizada y no puede modificarse.");
+        }
 
         Voluntario voluntario = voluntarioRepository.findById(request.getIdVoluntario())
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -147,6 +157,127 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
 
     @Override
     @Transactional(readOnly = true)
+    public List<AsistenciaResponseDTO> obtenerAsistenciaPorDia(LocalDate fecha) {
+        if (fecha == null) {
+            throw new BusinessValidationException("La fecha de asistencia es obligatoria.");
+        }
+
+        DiaSemana dia = DiaSemana.desdeNumero((short) fecha.getDayOfWeek().getValue());
+        List<HorarioVoluntario> programados = horarioRepository.findProgramadosParaFecha(dia, fecha);
+        List<AsistenciaVoluntario> existentesDia = asistenciaRepository.findByFechaAsistencia(fecha);
+
+        Map<String, AsistenciaVoluntario> mapaExistentes = new HashMap<>();
+        for (AsistenciaVoluntario a : existentesDia) {
+            String key = a.getVoluntario().getIdVoluntario() + ":" + a.getHorario().getIdHorario();
+            mapaExistentes.put(key, a);
+        }
+
+        List<AsistenciaResponseDTO> resultado = new ArrayList<>();
+        for (HorarioVoluntario h : programados) {
+            Voluntario v = h.getVoluntario();
+            String key = v.getIdVoluntario() + ":" + h.getIdHorario();
+            AsistenciaVoluntario guardada = mapaExistentes.get(key);
+
+            if (guardada != null) {
+                resultado.add(aDTO(guardada));
+            } else {
+                resultado.add(AsistenciaResponseDTO.builder()
+                        .idAsistencia(null)
+                        .idVoluntario(v.getIdVoluntario())
+                        .nombreVoluntario(v.getNombre())
+                        .apellidoVoluntario(v.getApellido())
+                        .estadoVoluntario(v.getEstado())
+                        .idHorario(h.getIdHorario())
+                        .diaSemana(h.getDiaSemana())
+                        .fechaAsistencia(fecha)
+                        .horaInicioProgramada(h.getHoraInicio())
+                        .horaFinProgramada(h.getHoraFin())
+                        .estadoAsistencia(AsistenciaVoluntario.ESTADO_PRESENTE)
+                        .horaEntrada(h.getHoraInicio())
+                        .horaSalida(h.getHoraFin())
+                        .observaciones(null)
+                        .finalizada(false)
+                        .build());
+            }
+        }
+
+        return resultado;
+    }
+
+    @Override
+    @Transactional
+    public List<AsistenciaResponseDTO> guardarAsistenciaDiaria(
+            AsistenciaDiariaRequestDTO request,
+            String emailAdministrador) {
+        if (request == null || request.getFecha() == null) {
+            throw new BusinessValidationException("La fecha de asistencia es obligatoria.");
+        }
+        if (request.getFecha().isAfter(LocalDate.now(clock))) {
+            throw new BusinessValidationException("No se puede registrar asistencia para una fecha futura.");
+        }
+        if (request.getRegistros() == null || request.getRegistros().isEmpty()) {
+            throw new BusinessValidationException("Debe enviar al menos un registro de asistencia.");
+        }
+
+        boolean finalizar = Boolean.TRUE.equals(request.getFinalizar());
+        Usuario administrador = resolverUsuarioRegistro(emailAdministrador);
+        List<AsistenciaResponseDTO> guardadas = new ArrayList<>();
+
+        for (RegistroAsistenciaDTO item : request.getRegistros()) {
+            if (item == null || item.getIdVoluntario() == null || item.getIdHorario() == null) {
+                throw new BusinessValidationException("Cada registro debe incluir voluntario y horario.");
+            }
+            String estadoNormalizado = normalizarEstado(item.getEstadoAsistencia());
+            validarHorasReales(item.getHoraEntrada(), item.getHoraSalida());
+
+            Voluntario voluntario = voluntarioRepository.findById(item.getIdVoluntario())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Voluntario no encontrado con ID: " + item.getIdVoluntario()));
+
+            HorarioVoluntario horario = horarioRepository.findByIdWithVoluntario(item.getIdHorario())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Horario no encontrado con ID: " + item.getIdHorario()));
+
+            AsistenciaVoluntario existente = asistenciaRepository
+                    .findByVoluntarioIdVoluntarioAndHorarioIdHorarioAndFechaAsistencia(
+                            voluntario.getIdVoluntario(), horario.getIdHorario(), request.getFecha())
+                    .orElse(null);
+
+            if (existente != null && Boolean.TRUE.equals(existente.getFinalizada())) {
+                throw new BusinessValidationException(
+                        "La asistencia ya fue registrada y finalizada y no puede modificarse.");
+            }
+
+            if (existente == null) {
+                validarCorrespondenciaConHorario(voluntario, horario, request.getFecha(), true);
+                existente = AsistenciaVoluntario.builder()
+                        .voluntario(voluntario)
+                        .horario(horario)
+                        .fechaAsistencia(request.getFecha())
+                        .horaInicioProgramada(horario.getHoraInicio())
+                        .horaFinProgramada(horario.getHoraFin())
+                        .build();
+            } else {
+                validarCorrespondenciaConHorario(voluntario, horario, request.getFecha(), false);
+            }
+
+            if (administrador != null) {
+                existente.setUsuarioRegistro(administrador);
+            }
+            existente.setEstadoAsistencia(estadoNormalizado);
+            existente.setHoraEntrada(item.getHoraEntrada());
+            existente.setHoraSalida(item.getHoraSalida());
+            existente.setObservaciones(normalizarObservaciones(item.getObservaciones()));
+            existente.setFinalizada(finalizar);
+
+            guardadas.add(aDTO(asistenciaRepository.save(existente)));
+        }
+
+        return guardadas;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AsistenciaResponseDTO> obtenerHistorialPorVoluntario(
             Integer idVoluntario,
             LocalDate desde,
@@ -156,7 +287,6 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
 
         validarRangoFechas(desde, hasta);
 
-        // No filtra por estado del voluntario: el historial se conserva aunque esté INACTIVO o FINALIZADO.
         return asistenciaRepository.findHistorialByVoluntario(idVoluntario, desde, hasta).stream()
                 .map(this::aDTO)
                 .toList();
@@ -204,7 +334,7 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
         if (!ESTADOS_ASISTENCIA_VALIDOS.contains(normalizado)) {
             throw new BusinessValidationException(
                     "Estado de asistencia no válido: " + estado
-                            + ". Valores permitidos: PRESENTE, AUSENTE, TARDANZA, JUSTIFICADO.");
+                            + ". Valores permitidos: PRESENTE, FALTA, JUSTIFICADO.");
         }
         return normalizado;
     }
@@ -282,6 +412,7 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
                 .horaEntrada(a.getHoraEntrada())
                 .horaSalida(a.getHoraSalida())
                 .observaciones(a.getObservaciones())
+                .finalizada(Boolean.TRUE.equals(a.getFinalizada()))
                 .registradoPor(u != null ? u.getNombre() : null)
                 .fechaRegistro(a.getFechaRegistro())
                 .fechaModificacion(a.getFechaModificacion())

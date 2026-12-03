@@ -1,0 +1,11 @@
+-- Agregar flag para distinguir borradores de registros de asistencia ya finalizados/inmutables
+ALTER TABLE asistencia_voluntario
+    ADD COLUMN finalizada BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Agregar fecha de fin de vigencia para conservar y diferenciar los horarios histÃ³ricos de voluntarios reactivados
+ALTER TABLE horario_voluntario
+    ADD COLUMN fecha_fin_vigencia DATE;
+
+-- Opcional: Ã­ndice de rendimiento para facilitar bÃºsquedas en el calendario cuando la tabla crezca
+CREATE INDEX idx_horario_voluntario_vigencia 
+    ON horario_voluntario (fecha_fin_vigencia);

@@ -1,5 +1,6 @@
 package com.example.backend.controller;
 
+import com.example.backend.dto.AsistenciaDiariaRequestDTO;
 import com.example.backend.dto.AsistenciaRequestDTO;
 import com.example.backend.dto.AsistenciaResponseDTO;
 import com.example.backend.service.AsistenciaVoluntarioService;
@@ -22,6 +23,22 @@ import java.util.List;
 public class AsistenciaVoluntarioController {
 
     private final AsistenciaVoluntarioService asistenciaVoluntarioService;
+
+    @GetMapping("/dia/{fecha}")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN')")
+    public ResponseEntity<List<AsistenciaResponseDTO>> obtenerPorDia(
+            @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
+        return ResponseEntity.ok(asistenciaVoluntarioService.obtenerAsistenciaPorDia(fecha));
+    }
+
+    @PostMapping("/diaria")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN')")
+    public ResponseEntity<List<AsistenciaResponseDTO>> guardarDiaria(
+            @Valid @RequestBody AsistenciaDiariaRequestDTO request,
+            Authentication authentication) {
+        String emailAdmin = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(asistenciaVoluntarioService.guardarAsistenciaDiaria(request, emailAdmin));
+    }
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN')")

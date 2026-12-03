@@ -37,7 +37,7 @@ const VOLUNTARIOS = [
 
 const HABILIDADES = [{ id: 5, nombre: 'Logística' }]
 
-async function montar(rol = 'ADMINISTRADOR', ocurrencias = []) {
+async function montar(rol = 'ADMINISTRADOR', ocurrencias = [], diasConAsistenciaFinalizada = []) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const authStore = useAuthStore(pinia)
@@ -49,7 +49,8 @@ async function montar(rol = 'ADMINISTRADOR', ocurrencias = []) {
   horarioService.obtenerCalendarioMensual.mockResolvedValue({
     desde: '2026-11-01',
     hasta: '2026-11-30',
-    ocurrencias
+    ocurrencias,
+    diasConAsistenciaFinalizada
   })
 
   const wrapper = mount(CalendarioHorariosView, {
@@ -57,7 +58,8 @@ async function montar(rol = 'ADMINISTRADOR', ocurrencias = []) {
       plugins: [pinia],
       stubs: {
         HorarioFormModal: true,
-        AsistenciaFormModal: true
+        AsistenciaFormModal: true,
+        AsistenciaDiariaModal: true
       }
     }
   })
@@ -87,7 +89,8 @@ describe('CalendarioHorariosView', () => {
         diaSemana: 'SABADO',
         horaInicio: '09:30:00',
         horaFin: '12:00:00',
-        observaciones: 'Recepción'
+        observaciones: 'Recepción',
+        historico: false
       }
     ])
 
@@ -102,6 +105,51 @@ describe('CalendarioHorariosView', () => {
     expect(opcionesVoluntario).toContain('Ana Quispe')
     expect(opcionesVoluntario).not.toContain('Carlos Perez')
     expect(opcionesVoluntario).not.toContain('Luis Mamani')
+  })
+
+  it('no muestra boton + en domingos y marca visualmente dias con asistencia finalizada', async () => {
+    // 2026-11-01 es domingo; 2026-11-07 es sábado
+    const wrapper = await montar('ADMINISTRADOR', [], ['2026-11-07'])
+
+    const dias = wrapper.findAll('.calh-grilla > .calh-dia:not(.calh-dia-vacio)')
+    const primerDia = dias[0] // 2026-11-01 (domingo)
+    const septimoDia = dias[6] // 2026-11-07 (sábado)
+
+    expect(primerDia.find('.calh-btn-mini').exists()).toBe(false)
+    expect(septimoDia.find('.calh-btn-mini').exists()).toBe(true)
+    expect(septimoDia.classes()).toContain('calh-dia-asistencia-finalizada')
+    expect(septimoDia.find('.calh-badge-asistencia-dia').exists()).toBe(true)
+    expect(primerDia.classes()).not.toContain('calh-dia-asistencia-finalizada')
+  })
+
+  it('aplica estilo gris historico a ocurrencias con historico=true', async () => {
+    const wrapper = await montar('ADMINISTRADOR', [
+      {
+        idHorario: 12,
+        idVoluntario: 3,
+        nombreVoluntario: 'Luis',
+        apellidoVoluntario: 'Mamani',
+        fecha: '2026-11-07',
+        diaSemana: 'SABADO',
+        horaInicio: '09:30:00',
+        horaFin: '12:00:00',
+        historico: true
+      }
+    ])
+
+    const tarjeta = wrapper.find('.calh-tarjeta-horario')
+    expect(tarjeta.classes()).toContain('calh-tarjeta-historica')
+    expect(tarjeta.text()).toContain('Anterior')
+  })
+
+  it('abre el modal de asistencia diaria al pulsar Tomar asistencia de hoy para administrador', async () => {
+    const wrapper = await montar('ADMINISTRADOR', [])
+    const btnHoy = wrapper.find('.calh-boton-asistencia-hoy')
+    expect(btnHoy.exists()).toBe(true)
+
+    await btnHoy.trigger('click')
+    expect(wrapper.findComponent({ name: 'AsistenciaDiariaModal' }).props('visible')).toBe(true)
+    expect(wrapper.findComponent({ name: 'AsistenciaDiariaModal' }).props('fecha')).toBe('2026-11-28')
   })
 
   it('navega al mes siguiente y vuelve a consultar el calendario', async () => {
@@ -125,7 +173,8 @@ describe('CalendarioHorariosView', () => {
         fecha: '2026-11-28',
         diaSemana: 'SABADO',
         horaInicio: '09:30:00',
-        horaFin: '12:00:00'
+        horaFin: '12:00:00',
+        historico: false
       }
     ]
 
@@ -135,6 +184,7 @@ describe('CalendarioHorariosView', () => {
     const gestorWrapper = await montar('GESTOR_TAREAS', ocurr)
     expect(gestorWrapper.find('.calh-accion-asistencia').exists()).toBe(false)
     expect(gestorWrapper.find('.calh-boton-primario').exists()).toBe(true)
+    expect(gestorWrapper.find('.calh-boton-asistencia-hoy').exists()).toBe(false)
   })
 
   it('muestra el mensaje de error si falla la carga del calendario', async () => {
@@ -151,7 +201,11 @@ describe('CalendarioHorariosView', () => {
     const wrapper = mount(CalendarioHorariosView, {
       global: {
         plugins: [pinia],
-        stubs: { HorarioFormModal: true, AsistenciaFormModal: true }
+        stubs: {
+          HorarioFormModal: true,
+          AsistenciaFormModal: true,
+          AsistenciaDiariaModal: true
+        }
       }
     })
     await flushPromises()

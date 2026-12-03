@@ -30,9 +30,12 @@ import java.time.LocalTime;
 public class AsistenciaVoluntario {
 
     public static final String ESTADO_PRESENTE = "PRESENTE";
+    public static final String ESTADO_FALTA = "FALTA";
+    public static final String ESTADO_JUSTIFICADO = "JUSTIFICADO";
+
+    // Constantes legadas mantenidas para compatibilidad en consultas/mapeos previos
     public static final String ESTADO_AUSENTE = "AUSENTE";
     public static final String ESTADO_TARDANZA = "TARDANZA";
-    public static final String ESTADO_JUSTIFICADO = "JUSTIFICADO";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -75,6 +78,10 @@ public class AsistenciaVoluntario {
     @Column(name = "observaciones", columnDefinition = "TEXT")
     private String observaciones;
 
+    @Column(name = "finalizada", nullable = false)
+    @Builder.Default
+    private Boolean finalizada = false;
+
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;
 
@@ -83,6 +90,9 @@ public class AsistenciaVoluntario {
 
     @PrePersist
     protected void onCreate() {
+        if (this.finalizada == null) {
+            this.finalizada = false;
+        }
         if (this.fechaRegistro == null) {
             this.fechaRegistro = LocalDateTime.now();
         }

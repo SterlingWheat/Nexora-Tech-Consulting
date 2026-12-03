@@ -7,7 +7,7 @@
       </div>
 
       <p class="modal-descripcion">
-        Define el día de la semana y la franja horaria recurrente en la que el voluntario realizará sus actividades.
+        Define el día de la semana (lunes a sábado) y la franja horaria recurrente en la que el voluntario realizará sus actividades.
       </p>
 
       <div v-if="error" class="modal-error" role="alert">{{ error }}</div>
@@ -35,7 +35,7 @@
           <label for="horarioDiaSemana">Día de la semana *</label>
           <select id="horarioDiaSemana" v-model="formulario.diaSemana">
             <option value="" disabled>Selecciona un día...</option>
-            <option v-for="d in DIAS_SEMANA" :key="d.valor" :value="d.valor">
+            <option v-for="d in DIAS_HABILITADOS" :key="d.valor" :value="d.valor">
               {{ d.etiqueta }}
             </option>
           </select>
@@ -79,7 +79,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { horarioService, DIAS_SEMANA } from '../services/horarioService'
+import { horarioService, DIAS_HABILITADOS } from '../services/horarioService'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -107,18 +107,24 @@ const esEdicion = computed(() => Boolean(props.horario?.idHorario))
 
 const recortarHora = (h) => (h ? String(h).slice(0, 5) : '')
 
+const resolverDiaInicial = (diaCandidato) => {
+  const normalizado = String(diaCandidato || '').trim().toUpperCase()
+  if (!normalizado || normalizado === 'DOMINGO') return 'SABADO'
+  return normalizado
+}
+
 const inicializar = () => {
   error.value = ''
   if (props.horario) {
     formulario.idVoluntario = props.horario.idVoluntario ?? props.idVoluntarioFijo ?? ''
-    formulario.diaSemana = props.horario.diaSemana || 'SABADO'
+    formulario.diaSemana = resolverDiaInicial(props.horario.diaSemana)
     formulario.horaInicio = recortarHora(props.horario.horaInicio) || '09:30'
     formulario.horaFin = recortarHora(props.horario.horaFin) || '12:00'
     formulario.activo = props.horario.activo !== undefined ? Boolean(props.horario.activo) : true
     formulario.observaciones = props.horario.observaciones || ''
   } else {
     formulario.idVoluntario = props.idVoluntarioFijo ?? ''
-    formulario.diaSemana = props.diaPorDefecto || 'SABADO'
+    formulario.diaSemana = resolverDiaInicial(props.diaPorDefecto)
     formulario.horaInicio = '09:30'
     formulario.horaFin = '12:00'
     formulario.activo = true
@@ -137,6 +143,7 @@ watch(
 const validar = () => {
   if (!formulario.idVoluntario) return 'Debes seleccionar un voluntario activo.'
   if (!formulario.diaSemana) return 'Debes seleccionar el día de la semana.'
+  if (formulario.diaSemana === 'DOMINGO') return 'No se permiten asignar horarios los días domingo.'
   if (!formulario.horaInicio || !formulario.horaFin) {
     return 'Debes completar la hora de inicio y la hora de fin.'
   }

@@ -80,7 +80,7 @@ class HorarioVoluntarioControllerTest {
     }
 
     @Test
-    void getCalendarioMensual_devuelve200ConOcurrencias() throws Exception {
+    void getCalendarioMensual_devuelve200ConOcurrenciasYDiasFinalizados() throws Exception {
         CalendarioHorarioResponseDTO calendario = CalendarioHorarioResponseDTO.builder()
                 .desde(LocalDate.of(2026, 11, 1))
                 .hasta(LocalDate.of(2026, 11, 30))
@@ -94,7 +94,9 @@ class HorarioVoluntarioControllerTest {
                                 .diaSemana(DiaSemana.SABADO)
                                 .horaInicio(LocalTime.of(9, 30))
                                 .horaFin(LocalTime.of(12, 0))
+                                .historico(false)
                                 .build()))
+                .diasConAsistenciaFinalizada(List.of(LocalDate.of(2026, 11, 7)))
                 .build();
 
         when(service.obtenerCalendarioMensual(eq(2026), eq(11), isNull(), isNull()))
@@ -107,7 +109,9 @@ class HorarioVoluntarioControllerTest {
                 .andExpect(jsonPath("$.desde").value("2026-11-01"))
                 .andExpect(jsonPath("$.hasta").value("2026-11-30"))
                 .andExpect(jsonPath("$.ocurrencias[0].idHorario").value(10))
-                .andExpect(jsonPath("$.ocurrencias[0].diaSemana").value("SABADO"));
+                .andExpect(jsonPath("$.ocurrencias[0].diaSemana").value("SABADO"))
+                .andExpect(jsonPath("$.ocurrencias[0].historico").value(false))
+                .andExpect(jsonPath("$.diasConAsistenciaFinalizada[0]").value("2026-11-07"));
     }
 
     @Test
@@ -116,6 +120,7 @@ class HorarioVoluntarioControllerTest {
                 .desde(LocalDate.of(2026, 11, 1))
                 .hasta(LocalDate.of(2026, 11, 30))
                 .ocurrencias(List.of())
+                .diasConAsistenciaFinalizada(List.of())
                 .build();
 
         when(service.obtenerCalendarioPorRango(
@@ -155,6 +160,19 @@ class HorarioVoluntarioControllerTest {
                 .andExpect(jsonPath("$.idHorario").value(10))
                 .andExpect(jsonPath("$.idVoluntario").value(1))
                 .andExpect(jsonPath("$.diaSemana").value("SABADO"));
+    }
+
+    @Test
+    void postCrear_enDomingo_devuelve400() throws Exception {
+        when(service.crearHorario(any(HorarioRequestDTO.class)))
+                .thenThrow(new BusinessValidationException("No se permiten asignar horarios los días domingo."));
+
+        String domingoJson = VALIDO_JSON.replace("SABADO", "DOMINGO");
+        mvc.perform(post("/api/horarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(domingoJson))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("domingo")));
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.example.backend.model.DiaSemana;
 import com.example.backend.model.HorarioVoluntario;
 import com.example.backend.model.Usuario;
 import com.example.backend.model.Voluntario;
+import com.example.backend.repository.AsistenciaVoluntarioRepository;
 import com.example.backend.repository.HorarioVoluntarioRepository;
 import com.example.backend.repository.VoluntarioRepository;
 import com.example.backend.service.impl.HorarioVoluntarioServiceImpl;
@@ -26,10 +27,10 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-//import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -41,11 +42,15 @@ class HorarioVoluntarioServiceImplTest {
     @Mock
     private VoluntarioRepository voluntarioRepository;
 
+    @Mock
+    private AsistenciaVoluntarioRepository asistenciaRepository;
+
     private HorarioVoluntarioServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new HorarioVoluntarioServiceImpl(horarioRepository, voluntarioRepository);
+        service = new HorarioVoluntarioServiceImpl(
+                horarioRepository, voluntarioRepository, asistenciaRepository);
     }
 
     private Voluntario voluntarioActivo() {
@@ -89,6 +94,24 @@ class HorarioVoluntarioServiceImplTest {
         assertEquals(LocalTime.of(12, 0), resultado.getHoraFin());
         assertEquals("Turno mañana", resultado.getObservaciones());
         assertTrue(resultado.getActivo());
+    }
+
+    @Test
+    void crearHorario_enDomingo_lanzaBusinessValidationException() {
+        HorarioRequestDTO req = requestValido();
+        req.setDiaSemana(DiaSemana.DOMINGO);
+
+        assertThrows(BusinessValidationException.class, () -> service.crearHorario(req));
+        verify(horarioRepository, never()).save(any());
+    }
+
+    @Test
+    void actualizarHorario_enDomingo_lanzaBusinessValidationException() {
+        HorarioRequestDTO req = requestValido();
+        req.setDiaSemana(DiaSemana.DOMINGO);
+
+        assertThrows(BusinessValidationException.class, () -> service.actualizarHorario(10, req));
+        verify(horarioRepository, never()).save(any());
     }
 
     @Test
@@ -193,7 +216,7 @@ class HorarioVoluntarioServiceImplTest {
     }
 
     @Test
-    void obtenerCalendarioMensual_expandePatronSemanalEnTodosLosSabadosDelMes() {
+    void obtenerCalendarioMensual_expandePatronSemanalEnTodosLosSabadosDelMesEIncluyeDiasFinalizados() {
         Voluntario ana = voluntarioActivo();
         HorarioVoluntario sabado = HorarioVoluntario.builder()
                 .idHorario(10)
@@ -204,9 +227,12 @@ class HorarioVoluntarioServiceImplTest {
                 .activo(true)
                 .build();
 
+        List<LocalDate> finalizados = List.of(LocalDate.of(2026, 11, 21));
         when(horarioRepository.findActivosParaCalendario(isNull(), isNull())).thenReturn(List.of(sabado));
+        when(asistenciaRepository.findFechasConAsistenciaFinalizada(
+                LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)))
+                .thenReturn(finalizados);
 
-        // Noviembre 2026 tiene 4 sábados: 7, 14, 21 y 28
         CalendarioHorarioResponseDTO calendario = service.obtenerCalendarioMensual(2026, 11, null, null);
 
         assertEquals(LocalDate.of(2026, 11, 1), calendario.getDesde());
@@ -219,6 +245,38 @@ class HorarioVoluntarioServiceImplTest {
                         LocalDate.of(2026, 11, 21),
                         LocalDate.of(2026, 11, 28)),
                 calendario.getOcurrencias().stream().map(o -> o.getFecha()).toList());
+        assertFalse(calendario.getOcurrencias().get(0).isHistorico());
+        assertEquals(finalizados, calendario.getDiasConAsistenciaFinalizada());
+    }
+
+    @Test
+    void obtenerCalendarioMensual_marcaComoHistoricoHorarioDeVoluntarioFinalizadoHastaFechaVigencia() {
+        Voluntario finalizado = Voluntario.builder()
+                .idVoluntario(3)
+                .nombre("Luis")
+                .apellido("Mamani")
+                .estado(Voluntario.ESTADO_FINALIZADO)
+                .fechaConclusion(LocalDate.of(2026, 11, 15))
+                .build();
+        HorarioVoluntario sabadoHistorico = HorarioVoluntario.builder()
+                .idHorario(12)
+                .voluntario(finalizado)
+                .diaSemana(DiaSemana.SABADO)
+                .horaInicio(LocalTime.of(9, 30))
+                .horaFin(LocalTime.of(12, 0))
+                .activo(false)
+                .fechaFinVigencia(LocalDate.of(2026, 11, 15))
+                .build();
+
+        when(horarioRepository.findActivosParaCalendario(isNull(), isNull())).thenReturn(List.of(sabadoHistorico));
+        when(asistenciaRepository.findFechasConAsistenciaFinalizada(any(), any())).thenReturn(List.of());
+
+        CalendarioHorarioResponseDTO calendario = service.obtenerCalendarioMensual(2026, 11, null, null);
+
+        assertEquals(
+                List.of(LocalDate.of(2026, 11, 7), LocalDate.of(2026, 11, 14)),
+                calendario.getOcurrencias().stream().map(o -> o.getFecha()).toList());
+        assertTrue(calendario.getOcurrencias().stream().allMatch(o -> o.isHistorico()));
     }
 
     @Test
@@ -231,9 +289,5 @@ class HorarioVoluntarioServiceImplTest {
         when(horarioRepository.findByIdWithVoluntario(404)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> service.cambiarEstadoHorario(404, false));
-    }
-
-    private static void verifyNoInteractions(Object... mocks) {
-        org.mockito.Mockito.verifyNoInteractions(mocks);
     }
 }

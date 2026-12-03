@@ -36,22 +36,25 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     @Transactional(readOnly = true)
     public DashboardMetricsDTO obtenerMetricas() {
-        long totalVoluntarios = voluntarioRepository.count();
         long voluntariosActivos = voluntarioRepository.contarActivos();
+        long voluntariosInactivos = voluntarioRepository.contarInactivos();
+        long voluntariosFinalizados = voluntarioRepository.contarFinalizados();
 
         List<ConteoPorEstadoDTO> tareasPorEstado = tareaRepository.contarPorEstado().stream()
                 .map(fila -> new ConteoPorEstadoDTO(fila.getEstado(), fila.getCantidad()))
                 .collect(Collectors.toList());
 
-        long horariosActivos = horarioVoluntarioRepository.findActivosParaCalendario(null, null).size();
+        long horariosActivos = horarioVoluntarioRepository.findActivosParaCalendario(null, null).stream()
+                .filter(h -> Boolean.TRUE.equals(h.getActivo())
+                        && com.example.backend.model.Voluntario.ESTADO_ACTIVO.equalsIgnoreCase(h.getVoluntario().getEstado()))
+                .count();
 
         long asignacionesPendientes = asignacionTareaRepository.countPendientes(Tarea.ESTADOS_TERMINALES);
 
-        long voluntariosNoActivos = Math.max(0L, totalVoluntarios - voluntariosActivos);
-
         return new DashboardMetricsDTO(
                 voluntariosActivos,
-                voluntariosNoActivos,
+                voluntariosInactivos,
+                voluntariosFinalizados,
                 tareaRepository.contarAbiertas(Tarea.ESTADOS_TERMINALES),
                 tareasPorEstado,
                 horariosActivos,

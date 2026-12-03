@@ -10,6 +10,8 @@ export const DIAS_SEMANA = [
   { valor: 'DOMINGO', etiqueta: 'Domingo' }
 ];
 
+export const DIAS_HABILITADOS = DIAS_SEMANA.filter((d) => d.valor !== 'DOMINGO');
+
 export const horarioService = {
   obtenerCalendarioMensual({ anio, mes, idVoluntario, habilidadId } = {}) {
     const query = new URLSearchParams({ anio, mes });

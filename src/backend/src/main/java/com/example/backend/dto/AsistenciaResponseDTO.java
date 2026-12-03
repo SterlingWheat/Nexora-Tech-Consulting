@@ -30,6 +30,7 @@ public class AsistenciaResponseDTO {
     private LocalTime horaEntrada;
     private LocalTime horaSalida;
     private String observaciones;
+    private Boolean finalizada;
     private String registradoPor;
     private LocalDateTime fechaRegistro;
     private LocalDateTime fechaModificacion;

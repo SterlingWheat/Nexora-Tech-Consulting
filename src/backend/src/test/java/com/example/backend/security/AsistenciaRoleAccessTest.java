@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -37,6 +38,20 @@ class AsistenciaRoleAccessTest {
             }
             """;
 
+    private static final String BODY_DIARIA = """
+            {
+              "fecha": "2026-11-28",
+              "finalizar": false,
+              "registros": [
+                {
+                  "idVoluntario": 1,
+                  "idHorario": 10,
+                  "estadoAsistencia": "PRESENTE"
+                }
+              ]
+            }
+            """;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -47,11 +62,25 @@ class AsistenciaRoleAccessTest {
     private JwtService jwtService;
 
     @Test
-    void administradorPuedeRegistrarYActualizarAsistencia() throws Exception {
+    void administradorPuedeConsultarDiaGuardarDiariaRegistrarYActualizarAsistencia() throws Exception {
+        when(asistenciaVoluntarioService.obtenerAsistenciaPorDia(LocalDate.of(2026, 11, 28)))
+                .thenReturn(List.of());
+        when(asistenciaVoluntarioService.guardarAsistenciaDiaria(any(), eq("admin")))
+                .thenReturn(List.of());
         when(asistenciaVoluntarioService.registrarAsistencia(any(), eq("admin")))
                 .thenReturn(AsistenciaResponseDTO.builder().idAsistencia(1).build());
         when(asistenciaVoluntarioService.actualizarAsistencia(eq(1), any(), eq("admin")))
                 .thenReturn(AsistenciaResponseDTO.builder().idAsistencia(1).build());
+
+        mockMvc.perform(get("/api/asistencias/dia/2026-11-28")
+                        .with(user("admin").roles("ADMINISTRADOR")))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/asistencias/diaria")
+                        .with(user("admin").roles("ADMINISTRADOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY_DIARIA))
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/asistencias")
                         .with(user("admin").roles("ADMINISTRADOR"))
@@ -67,7 +96,17 @@ class AsistenciaRoleAccessTest {
     }
 
     @Test
-    void gestorTareasNoPuedeRegistrarNiActualizarAsistencia() throws Exception {
+    void gestorTareasNoPuedeConsultarDiaGuardarDiariaRegistrarNiActualizarAsistencia() throws Exception {
+        mockMvc.perform(get("/api/asistencias/dia/2026-11-28")
+                        .with(user("gestor").roles("GESTOR_TAREAS")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/asistencias/diaria")
+                        .with(user("gestor").roles("GESTOR_TAREAS"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY_DIARIA))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(post("/api/asistencias")
                         .with(user("gestor").roles("GESTOR_TAREAS"))
                         .contentType(MediaType.APPLICATION_JSON)

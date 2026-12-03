@@ -1,13 +1,34 @@
 import { request } from './apiClient';
 
-export const ESTADOS_ASISTENCIA = [
+export const ESTADOS_ASISTENCIA_DIARIA = [
   { valor: 'PRESENTE', etiqueta: 'Presente' },
-  { valor: 'TARDANZA', etiqueta: 'Tardanza' },
-  { valor: 'AUSENTE', etiqueta: 'Ausente' },
+  { valor: 'FALTA', etiqueta: 'Falta' },
   { valor: 'JUSTIFICADO', etiqueta: 'Justificado' }
 ];
 
+export const ESTADOS_ASISTENCIA = [
+  { valor: 'PRESENTE', etiqueta: 'Presente' },
+  { valor: 'FALTA', etiqueta: 'Falta' },
+  { valor: 'JUSTIFICADO', etiqueta: 'Justificado' },
+  { valor: 'TARDANZA', etiqueta: 'Tardanza' },
+  { valor: 'AUSENTE', etiqueta: 'Ausente' }
+];
+
 export const asistenciaService = {
+  obtenerPorDia(fecha) {
+    return request(`/asistencias/dia/${encodeURIComponent(fecha)}`, {
+      mensajeError: 'Error al obtener la asistencia del día.'
+    });
+  },
+
+  guardarDiaria(payload) {
+    return request('/asistencias/diaria', {
+      method: 'POST',
+      body: payload,
+      mensajeError: 'Error al guardar la asistencia del día.'
+    });
+  },
+
   registrar(asistencia) {
     return request('/asistencias', {
       method: 'POST',

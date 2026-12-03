@@ -10,9 +10,11 @@ import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.model.DiaSemana;
 import com.example.backend.model.HorarioVoluntario;
 import com.example.backend.model.Voluntario;
+import com.example.backend.repository.AsistenciaVoluntarioRepository;
 import com.example.backend.repository.HorarioVoluntarioRepository;
 import com.example.backend.repository.VoluntarioRepository;
 import com.example.backend.service.HorarioVoluntarioService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,12 +32,22 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
 
     private final HorarioVoluntarioRepository horarioRepository;
     private final VoluntarioRepository voluntarioRepository;
+    private final AsistenciaVoluntarioRepository asistenciaRepository;
 
     public HorarioVoluntarioServiceImpl(
             HorarioVoluntarioRepository horarioRepository,
             VoluntarioRepository voluntarioRepository) {
+        this(horarioRepository, voluntarioRepository, null);
+    }
+
+    @Autowired
+    public HorarioVoluntarioServiceImpl(
+            HorarioVoluntarioRepository horarioRepository,
+            VoluntarioRepository voluntarioRepository,
+            AsistenciaVoluntarioRepository asistenciaRepository) {
         this.horarioRepository = horarioRepository;
         this.voluntarioRepository = voluntarioRepository;
+        this.asistenciaRepository = asistenciaRepository;
     }
 
     @Override
@@ -74,15 +86,37 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
             exigirVoluntario(idVoluntario);
         }
 
-        List<HorarioVoluntario> horariosActivos =
+        List<HorarioVoluntario> horariosCandidatos =
                 horarioRepository.findActivosParaCalendario(idVoluntario, habilidadId);
 
         List<CalendarioHorarioFranjaDTO> ocurrencias = new ArrayList<>();
         for (LocalDate fecha = desde; !fecha.isAfter(hasta); fecha = fecha.plusDays(1)) {
             DiaSemana dia = DiaSemana.desdeNumero((short) fecha.getDayOfWeek().getValue());
-            for (HorarioVoluntario horario : horariosActivos) {
-                if (Boolean.TRUE.equals(horario.getActivo()) && horario.getDiaSemana() == dia) {
-                    Voluntario voluntario = horario.getVoluntario();
+            for (HorarioVoluntario horario : horariosCandidatos) {
+                if (horario.getDiaSemana() != dia) {
+                    continue;
+                }
+
+                Voluntario voluntario = horario.getVoluntario();
+                String estadoVol = voluntario.getEstado() != null
+                        ? voluntario.getEstado().trim().toUpperCase()
+                        : Voluntario.ESTADO_ACTIVO;
+
+                if (Voluntario.ESTADO_INACTIVO.equals(estadoVol)) {
+                    continue;
+                }
+
+                boolean esFinalizado = Voluntario.ESTADO_FINALIZADO.equals(estadoVol);
+                if (esFinalizado) {
+                    if (!Boolean.TRUE.equals(horario.getActivo()) && horario.getFechaFinVigencia() == null) {
+                        continue;
+                    }
+                    LocalDate limiteFin = horario.getFechaFinVigencia() != null
+                            ? horario.getFechaFinVigencia()
+                            : voluntario.getFechaConclusion();
+                    if (limiteFin != null && fecha.isAfter(limiteFin)) {
+                        continue;
+                    }
                     ocurrencias.add(CalendarioHorarioFranjaDTO.builder()
                             .idHorario(horario.getIdHorario())
                             .idVoluntario(voluntario.getIdVoluntario())
@@ -93,6 +127,23 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
                             .horaInicio(horario.getHoraInicio())
                             .horaFin(horario.getHoraFin())
                             .observaciones(horario.getObservaciones())
+                            .historico(true)
+                            .build());
+                } else {
+                    if (!Boolean.TRUE.equals(horario.getActivo())) {
+                        continue;
+                    }
+                    ocurrencias.add(CalendarioHorarioFranjaDTO.builder()
+                            .idHorario(horario.getIdHorario())
+                            .idVoluntario(voluntario.getIdVoluntario())
+                            .nombreVoluntario(voluntario.getNombre())
+                            .apellidoVoluntario(voluntario.getApellido())
+                            .fecha(fecha)
+                            .diaSemana(dia)
+                            .horaInicio(horario.getHoraInicio())
+                            .horaFin(horario.getHoraFin())
+                            .observaciones(horario.getObservaciones())
+                            .historico(false)
                             .build());
                 }
             }
@@ -102,10 +153,15 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
                 .thenComparing(CalendarioHorarioFranjaDTO::getHoraInicio)
                 .thenComparing(CalendarioHorarioFranjaDTO::getIdVoluntario));
 
+        List<LocalDate> diasFinalizados = asistenciaRepository != null
+                ? asistenciaRepository.findFechasConAsistenciaFinalizada(desde, hasta)
+                : List.of();
+
         return CalendarioHorarioResponseDTO.builder()
                 .desde(desde)
                 .hasta(hasta)
                 .ocurrencias(ocurrencias)
+                .diasConAsistenciaFinalizada(diasFinalizados)
                 .build();
     }
 
@@ -194,6 +250,12 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
         return aDTO(horarioRepository.save(existente));
     }
 
+    @Override
+    @Transactional
+    public int cerrarHorariosVigentesPorVoluntario(Integer idVoluntario, LocalDate fechaFinVigencia) {
+        return horarioRepository.cerrarHorariosVigentesPorVoluntario(idVoluntario, fechaFinVigencia);
+    }
+
     private Voluntario exigirVoluntario(Integer idVoluntario) {
         return voluntarioRepository.findById(idVoluntario)
                 .orElseThrow(() -> new ResourceNotFoundException("Voluntario no encontrado con ID: " + idVoluntario));
@@ -219,6 +281,9 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
         }
         if (request.getDiaSemana() == null) {
             throw new BusinessValidationException("El día de la semana es obligatorio.");
+        }
+        if (request.getDiaSemana() == DiaSemana.DOMINGO) {
+            throw new BusinessValidationException("No se permiten asignar horarios los días domingo.");
         }
         if (request.getHoraInicio() == null || request.getHoraFin() == null) {
             throw new BusinessValidationException("La hora de inicio y la hora de fin son obligatorias.");

@@ -23,6 +23,19 @@ public interface AsistenciaVoluntarioRepository extends JpaRepository<Asistencia
             Integer idHorario,
             LocalDate fechaAsistencia);
 
+    List<AsistenciaVoluntario> findByFechaAsistencia(LocalDate fechaAsistencia);
+
+    @Query("""
+            SELECT DISTINCT a.fechaAsistencia
+            FROM AsistenciaVoluntario a
+            WHERE a.fechaAsistencia BETWEEN :desde AND :hasta
+              AND a.finalizada = TRUE
+            ORDER BY a.fechaAsistencia ASC
+            """)
+    List<LocalDate> findFechasConAsistenciaFinalizada(
+            @Param("desde") LocalDate desde,
+            @Param("hasta") LocalDate hasta);
+
     @Query("""
             SELECT a
             FROM AsistenciaVoluntario a

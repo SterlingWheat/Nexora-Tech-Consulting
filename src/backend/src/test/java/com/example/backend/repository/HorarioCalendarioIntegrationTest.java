@@ -39,18 +39,21 @@ class HorarioCalendarioIntegrationTest {
     private HabilidadRepository habilidadRepository;
     @Autowired
     private RolRepository rolRepository;
+    @Autowired
+    private AsistenciaVoluntarioRepository asistenciaRepository;
 
     private HorarioVoluntarioService horarioService;
 
     @BeforeEach
     void setUp() {
-        horarioService = new HorarioVoluntarioServiceImpl(horarioRepository, voluntarioRepository);
+        horarioService = new HorarioVoluntarioServiceImpl(
+                horarioRepository, voluntarioRepository, asistenciaRepository);
     }
 
     private Voluntario nuevoVoluntario(String sufijo, String estado, Usuario usuario) {
         LocalDate fechaIngreso = LocalDate.of(2026, 1, 15);
         LocalDate fechaConclusion = Voluntario.ESTADO_FINALIZADO.equals(estado)
-                ? LocalDate.of(2026, 6, 30)
+                ? LocalDate.of(2026, 11, 15)
                 : null;
         return entityManager.persistFlushFind(Voluntario.builder()
                 .nombre("IT")
@@ -70,7 +73,7 @@ class HorarioCalendarioIntegrationTest {
     }
 
     @Test
-    void obtenerCalendarioMensual_filtraSoloVoluntariosActivosYExpandeSabadosDelMes() {
+    void obtenerCalendarioMensual_excluyeInactivosYConservaFinalizadosHastaFechaConclusion() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
         Voluntario activo = nuevoVoluntario(sufijo + "-act", Voluntario.ESTADO_ACTIVO, null);
         Voluntario inactivo = nuevoVoluntario(sufijo + "-ina", Voluntario.ESTADO_INACTIVO, null);
@@ -97,7 +100,8 @@ class HorarioCalendarioIntegrationTest {
                 .diaSemana(DiaSemana.SABADO)
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
-                .activo(true)
+                .activo(false)
+                .fechaFinVigencia(LocalDate.of(2026, 11, 15))
                 .build());
 
         entityManager.flush();
@@ -112,12 +116,22 @@ class HorarioCalendarioIntegrationTest {
 
         assertTrue(idsVoluntariosEnCalendario.contains(activo.getIdVoluntario()));
         assertFalse(idsVoluntariosEnCalendario.contains(inactivo.getIdVoluntario()));
-        assertFalse(idsVoluntariosEnCalendario.contains(finalizado.getIdVoluntario()));
+        assertTrue(idsVoluntariosEnCalendario.contains(finalizado.getIdVoluntario()));
 
         long sabadosActivo = calendario.getOcurrencias().stream()
                 .filter(o -> o.getIdVoluntario().equals(activo.getIdVoluntario()))
                 .count();
         assertEquals(4, sabadosActivo);
+
+        // Finalizado con límite 2026-11-15 solo debe aparecer en los sábados 7 y 14 de noviembre
+        List<LocalDate> fechasFinalizado = calendario.getOcurrencias().stream()
+                .filter(o -> o.getIdVoluntario().equals(finalizado.getIdVoluntario()))
+                .map(o -> o.getFecha())
+                .toList();
+        assertEquals(List.of(LocalDate.of(2026, 11, 7), LocalDate.of(2026, 11, 14)), fechasFinalizado);
+        assertTrue(calendario.getOcurrencias().stream()
+                .filter(o -> o.getIdVoluntario().equals(finalizado.getIdVoluntario()))
+                .allMatch(o -> o.isHistorico()));
     }
 
     @Test

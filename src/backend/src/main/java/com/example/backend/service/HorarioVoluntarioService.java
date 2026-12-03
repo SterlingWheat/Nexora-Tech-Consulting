@@ -28,4 +28,6 @@ public interface HorarioVoluntarioService {
     HorarioResponseDTO actualizarHorario(Integer idHorario, HorarioRequestDTO request);
 
     HorarioResponseDTO cambiarEstadoHorario(Integer idHorario, boolean activo);
+
+    int cerrarHorariosVigentesPorVoluntario(Integer idVoluntario, LocalDate fechaFinVigencia);
 }

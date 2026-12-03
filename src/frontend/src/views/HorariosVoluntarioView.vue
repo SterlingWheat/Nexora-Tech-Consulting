@@ -61,20 +61,29 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="h in horarios" :key="h.idHorario">
+                <tr
+                  v-for="h in horarios"
+                  :key="h.idHorario"
+                  :class="{ 'fila-historica': !h.activo && Boolean(h.fechaFinVigencia) }"
+                >
                   <td><strong>{{ etiquetaDia(h.diaSemana) }}</strong></td>
                   <td>{{ recortarHora(h.horaInicio) }} &ndash; {{ recortarHora(h.horaFin) }}</td>
                   <td>{{ h.observaciones || '&mdash;' }}</td>
                   <td>
-                    <span :class="['horv-badge', h.activo ? 'badge-activo' : 'badge-inactivo']">
-                      {{ h.activo ? 'Activo' : 'Inactivo' }}
+                    <span
+                      :class="[
+                        'horv-badge',
+                        h.activo ? 'badge-activo' : (h.fechaFinVigencia ? 'badge-historico' : 'badge-inactivo')
+                      ]"
+                    >
+                      {{ h.activo ? 'Activo' : (h.fechaFinVigencia ? `Anterior (hasta ${formatearFecha(h.fechaFinVigencia)})` : 'Inactivo') }}
                     </span>
                   </td>
                   <td v-if="puedeGestionarHorarios" class="horv-acciones">
                     <button
                       type="button"
                       class="horv-btn"
-                      :disabled="!voluntarioActivo"
+                      :disabled="!voluntarioActivo || (!h.activo && Boolean(h.fechaFinVigencia))"
                       @click="abrirEditarHorario(h)"
                     >
                       Editar
@@ -82,7 +91,7 @@
                     <button
                       type="button"
                       class="horv-btn"
-                      :disabled="!voluntarioActivo && !h.activo"
+                      :disabled="(!voluntarioActivo && !h.activo) || (!h.activo && Boolean(h.fechaFinVigencia))"
                       @click="alternarEstadoHorario(h)"
                     >
                       {{ h.activo ? 'Desactivar' : 'Activar' }}
@@ -151,7 +160,7 @@
                   </td>
                   <td>
                     <span :class="['horv-badge', claseAsistencia(a.estadoAsistencia)]">
-                      {{ a.estadoAsistencia }}
+                      {{ etiquetaEstadoAsistencia(a.estadoAsistencia) }}
                     </span>
                   </td>
                   <td>
@@ -161,7 +170,9 @@
                   </td>
                   <td>{{ a.observaciones || '&mdash;' }}</td>
                   <td v-if="esAdministrador">
+                    <span v-if="a.finalizada" class="horv-texto-finalizado">Finalizada</span>
                     <button
+                      v-else
                       type="button"
                       class="horv-btn"
                       @click="abrirEditarAsistencia(a)"
@@ -248,10 +259,19 @@ const formatearFecha = (iso) => {
   return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : iso
 }
 
+const etiquetaEstadoAsistencia = (estado) => {
+  const est = String(estado || '').toUpperCase()
+  if (est === 'PRESENTE') return 'Presente'
+  if (est === 'FALTA' || est === 'AUSENTE') return 'Falta'
+  if (est === 'JUSTIFICADO') return 'Justificado'
+  if (est === 'TARDANZA') return 'Tardanza'
+  return estado || ''
+}
+
 const claseAsistencia = (estado) => {
   const est = String(estado || '').toUpperCase()
   if (est === 'PRESENTE') return 'badge-activo'
-  if (est === 'AUSENTE') return 'badge-inactivo'
+  if (est === 'FALTA' || est === 'AUSENTE') return 'badge-inactivo'
   if (est === 'TARDANZA') return 'badge-tardanza'
   return 'badge-justificado'
 }
@@ -488,6 +508,11 @@ onMounted(cargarTodo)
   color: var(--texto);
 }
 
+.fila-historica td {
+  color: var(--texto-suave);
+  background: #F6F5F3;
+}
+
 .horv-sub {
   display: block;
   color: var(--texto-suave);
@@ -512,6 +537,11 @@ onMounted(cargarTodo)
   color: #A34D41;
 }
 
+.badge-historico {
+  background: #ECEAE6;
+  color: #6E6A63;
+}
+
 .badge-tardanza {
   background: #FFF7EE;
   color: #8A5A36;
@@ -520,6 +550,12 @@ onMounted(cargarTodo)
 .badge-justificado {
   background: #D9E5F2;
   color: #4B6E91;
+}
+
+.horv-texto-finalizado {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--texto-suave);
 }
 
 .horv-acciones {

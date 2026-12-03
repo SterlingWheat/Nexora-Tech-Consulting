@@ -3,10 +3,12 @@ package com.example.backend.repository;
 import com.example.backend.model.DiaSemana;
 import com.example.backend.model.HorarioVoluntario;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -36,8 +38,10 @@ public interface HorarioVoluntarioRepository extends JpaRepository<HorarioVolunt
             FROM HorarioVoluntario h
             JOIN FETCH h.voluntario v
             LEFT JOIN v.usuario u
-            WHERE UPPER(v.estado) = 'ACTIVO'
-              AND (u IS NULL OR UPPER(u.estado) = 'ACTIVO')
+            WHERE (
+                (UPPER(v.estado) = 'ACTIVO' AND (u IS NULL OR UPPER(u.estado) = 'ACTIVO'))
+                OR UPPER(v.estado) = 'FINALIZADO'
+            )
               AND (:idVoluntario IS NULL OR v.idVoluntario = :idVoluntario)
               AND (:habilidadId IS NULL OR EXISTS (
                   SELECT 1 FROM v.habilidades hab WHERE hab.id = :habilidadId
@@ -47,6 +51,36 @@ public interface HorarioVoluntarioRepository extends JpaRepository<HorarioVolunt
     List<HorarioVoluntario> findActivosParaCalendario(
             @Param("idVoluntario") Integer idVoluntario,
             @Param("habilidadId") Long habilidadId);
+
+    @Query("""
+            SELECT h
+            FROM HorarioVoluntario h
+            JOIN FETCH h.voluntario v
+            LEFT JOIN v.usuario u
+            WHERE h.activo = TRUE
+              AND h.diaSemana = :diaSemana
+              AND UPPER(v.estado) = 'ACTIVO'
+              AND (u IS NULL OR UPPER(u.estado) = 'ACTIVO')
+              AND (v.fechaConclusion IS NULL OR :fecha > v.fechaConclusion)
+              AND (h.fechaFinVigencia IS NULL OR :fecha > h.fechaFinVigencia)
+            ORDER BY h.horaInicio ASC, v.apellido ASC, v.nombre ASC
+            """)
+    List<HorarioVoluntario> findProgramadosParaFecha(
+            @Param("diaSemana") DiaSemana diaSemana,
+            @Param("fecha") LocalDate fecha);
+
+    @Modifying
+    @Query("""
+            UPDATE HorarioVoluntario h
+            SET h.activo = FALSE,
+                h.fechaFinVigencia = :fechaFinVigencia,
+                h.fechaModificacion = CURRENT_TIMESTAMP
+            WHERE h.voluntario.idVoluntario = :idVoluntario
+              AND h.activo = TRUE
+            """)
+    int cerrarHorariosVigentesPorVoluntario(
+            @Param("idVoluntario") Integer idVoluntario,
+            @Param("fechaFinVigencia") LocalDate fechaFinVigencia);
 
     @Query("""
             SELECT h
