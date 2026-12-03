@@ -50,6 +50,9 @@ public class HorarioVoluntario {
     @Builder.Default
     private Boolean activo = true;
 
+    @Column(name = "fecha_inicio_vigencia")
+    private LocalDate fechaInicioVigencia;
+
     @Column(name = "fecha_fin_vigencia")
     private LocalDate fechaFinVigencia;
 
@@ -69,6 +72,12 @@ public class HorarioVoluntario {
         }
         if (this.fechaCreacion == null) {
             this.fechaCreacion = LocalDateTime.now();
+        }
+        if (this.fechaInicioVigencia == null) {
+            LocalDate base = (this.voluntario != null && this.voluntario.getFechaIngreso() != null)
+                    ? this.voluntario.getFechaIngreso()
+                    : this.fechaCreacion.toLocalDate();
+            this.fechaInicioVigencia = base;
         }
     }
 

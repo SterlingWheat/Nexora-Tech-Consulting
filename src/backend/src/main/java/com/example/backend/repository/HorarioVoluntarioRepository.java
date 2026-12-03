@@ -57,12 +57,16 @@ public interface HorarioVoluntarioRepository extends JpaRepository<HorarioVolunt
             FROM HorarioVoluntario h
             JOIN FETCH h.voluntario v
             LEFT JOIN v.usuario u
-            WHERE h.activo = TRUE
-              AND h.diaSemana = :diaSemana
-              AND UPPER(v.estado) = 'ACTIVO'
+            WHERE h.diaSemana = :diaSemana
               AND (u IS NULL OR UPPER(u.estado) = 'ACTIVO')
-              AND (v.fechaConclusion IS NULL OR :fecha > v.fechaConclusion)
-              AND (h.fechaFinVigencia IS NULL OR :fecha > h.fechaFinVigencia)
+              AND (
+                  (UPPER(v.estado) = 'ACTIVO' AND h.activo = TRUE)
+                  OR (UPPER(v.estado) = 'FINALIZADO' AND v.fechaConclusion IS NOT NULL AND :fecha <= v.fechaConclusion)
+              )
+              AND (h.fechaInicioVigencia IS NULL OR :fecha >= h.fechaInicioVigencia)
+              AND (v.fechaIngreso IS NULL OR :fecha >= v.fechaIngreso)
+              AND (h.fechaFinVigencia IS NULL OR :fecha <= h.fechaFinVigencia)
+              AND (v.fechaConclusion IS NULL OR :fecha <= v.fechaConclusion)
             ORDER BY h.horaInicio ASC, v.apellido ASC, v.nombre ASC
             """)
     List<HorarioVoluntario> findProgramadosParaFecha(
@@ -77,6 +81,7 @@ public interface HorarioVoluntarioRepository extends JpaRepository<HorarioVolunt
                 h.fechaModificacion = CURRENT_TIMESTAMP
             WHERE h.voluntario.idVoluntario = :idVoluntario
               AND h.activo = TRUE
+              AND h.fechaFinVigencia IS NULL
             """)
     int cerrarHorariosVigentesPorVoluntario(
             @Param("idVoluntario") Integer idVoluntario,

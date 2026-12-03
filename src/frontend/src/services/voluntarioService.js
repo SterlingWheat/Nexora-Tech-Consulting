@@ -59,20 +59,5 @@ export const voluntarioService = {
     return request(`/voluntarios/filtrar?${query.toString()}`, {
       mensajeError: 'Error al buscar voluntarios'
     });
-  },
-
-  obtenerHistorial(idVoluntario, fechaDesde, fechaHasta) {
-    const query = new URLSearchParams();
-    if (fechaDesde) query.set('desde', fechaDesde);
-    if (fechaHasta) query.set('hasta', fechaHasta);
-
-    const queryString = query.toString();
-    const url = queryString
-      ? `/voluntarios/${idVoluntario}/historial?${queryString}`
-      : `/voluntarios/${idVoluntario}/historial`;
-
-    return request(url, {
-      mensajeError: 'Error al cargar el historial del voluntario.'
-    });
   }
 };

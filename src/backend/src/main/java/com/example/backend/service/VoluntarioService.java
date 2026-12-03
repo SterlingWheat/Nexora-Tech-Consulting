@@ -1,6 +1,5 @@
 package com.example.backend.service;
 
-import com.example.backend.dto.HistorialUnificadoResponseDTO;
 import com.example.backend.model.DiaSemana;
 import com.example.backend.model.Voluntario;
 import org.springframework.data.domain.Page;
@@ -26,6 +25,4 @@ public interface VoluntarioService {
     Voluntario obtenerVoluntarioPorId(Integer idVoluntario);
 
     Page<Voluntario> buscarVoluntarios(String texto, String estado, DiaSemana diaSemana, Long habilidadId, Pageable pageable);
-
-    List<HistorialUnificadoResponseDTO> obtenerHistorialUnificado(Integer idVoluntario, LocalDate desde, LocalDate hasta);
 }

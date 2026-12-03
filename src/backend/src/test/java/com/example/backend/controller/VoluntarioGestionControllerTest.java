@@ -1,6 +1,5 @@
 package com.example.backend.controller;
 
-import com.example.backend.dto.HistorialUnificadoResponseDTO;
 import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.GlobalExceptionHandler;
@@ -54,7 +53,7 @@ class VoluntarioGestionControllerTest {
               "email":"ana@correo.com",
               "telefono":"70012345",
               "institucion":"UCB",
-              "carrera":"IngenierÃ­a de Sistemas",
+              "carrera":"Ingeniería de Sistemas",
               "fechaIngreso":"2026-03-01",
               "tipoVinculacion":"VOLUNTARIO",
               "habilidadesIds":[1, 2]
@@ -82,7 +81,7 @@ class VoluntarioGestionControllerTest {
                 .email("ana@correo.com")
                 .telefono("70012345")
                 .institucion("UCB")
-                .carreraProfesion("IngenierÃ­a de Sistemas")
+                .carreraProfesion("Ingeniería de Sistemas")
                 .fechaIngreso(LocalDate.of(2026, 3, 1))
                 .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
                 .estado(Voluntario.ESTADO_ACTIVO)
@@ -102,7 +101,7 @@ class VoluntarioGestionControllerTest {
                 .andExpect(jsonPath("$.estado").value("ACTIVO"))
                 .andExpect(jsonPath("$.activo").value(true))
                 .andExpect(jsonPath("$.institucion").value("UCB"))
-                .andExpect(jsonPath("$.carrera").value("IngenierÃ­a de Sistemas"))
+                .andExpect(jsonPath("$.carrera").value("Ingeniería de Sistemas"))
                 .andExpect(jsonPath("$.fechaIngreso").value("2026-03-01"))
                 .andExpect(jsonPath("$.tipoVinculacion").value("VOLUNTARIO"))
                 .andExpect(jsonPath("$.copiaCarnetEntregada").value(false))
@@ -257,13 +256,13 @@ class VoluntarioGestionControllerTest {
     @Test
     void patch_estado_aFinalizadoSinFechaConclusion_devuelve400() throws Exception {
         when(service.cambiarEstado(1, "FINALIZADO", null))
-                .thenThrow(new BusinessValidationException("Debes ingresar la fecha de salida/conclusiÃ³n para finalizar el voluntariado."));
+                .thenThrow(new BusinessValidationException("Debes ingresar la fecha de salida/conclusión para finalizar el voluntariado."));
 
         mvc.perform(patch("/api/voluntarios/1/estado")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nuevoEstado\":\"FINALIZADO\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(containsString("fecha de salida/conclusiÃ³n")));
+                .andExpect(content().string(containsString("fecha de salida/conclusión")));
     }
 
     @Test
@@ -335,23 +334,5 @@ class VoluntarioGestionControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(service);
-    }
-
-    @Test
-    void obtenerHistorial_valido_devuelveLista() throws Exception {
-        HistorialUnificadoResponseDTO dto = HistorialUnificadoResponseDTO.builder()
-                .participacionId(1L)
-                .tipo("TAREA")
-                .nombre("Mantenimiento")
-                .fecha(LocalDate.now())
-                .estado("COMPLETADA")
-                .build();
-
-        when(service.obtenerHistorialUnificado(eq(1), isNull(), isNull())).thenReturn(List.of(dto));
-
-        mvc.perform(get("/api/voluntarios/1/historial"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.size()").value(1))
-                .andExpect(jsonPath("$[0].tipo").value("TAREA"));
     }
 }

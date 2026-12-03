@@ -58,7 +58,6 @@ async function montar(rol = 'ADMINISTRADOR', ocurrencias = [], diasConAsistencia
       plugins: [pinia],
       stubs: {
         HorarioFormModal: true,
-        AsistenciaFormModal: true,
         AsistenciaDiariaModal: true
       }
     }
@@ -122,24 +121,45 @@ describe('CalendarioHorariosView', () => {
     expect(primerDia.classes()).not.toContain('calh-dia-asistencia-finalizada')
   })
 
-  it('aplica estilo gris historico a ocurrencias con historico=true', async () => {
+  it('muestra solo voluntario y horario en las tarjetas sin botones de editar ni asistencia', async () => {
     const wrapper = await montar('ADMINISTRADOR', [
+      {
+        idHorario: 10,
+        idVoluntario: 1,
+        nombreVoluntario: 'Ana',
+        apellidoVoluntario: 'Quispe',
+        fecha: '2026-11-28',
+        diaSemana: 'SABADO',
+        horaInicio: '09:30:00',
+        horaFin: '12:00:00',
+        historico: false
+      },
       {
         idHorario: 12,
         idVoluntario: 3,
         nombreVoluntario: 'Luis',
         apellidoVoluntario: 'Mamani',
-        fecha: '2026-11-07',
+        fecha: '2026-11-28',
         diaSemana: 'SABADO',
-        horaInicio: '09:30:00',
-        horaFin: '12:00:00',
+        horaInicio: '14:00:00',
+        horaFin: '16:00:00',
         historico: true
       }
     ])
 
-    const tarjeta = wrapper.find('.calh-tarjeta-horario')
-    expect(tarjeta.classes()).toContain('calh-tarjeta-historica')
-    expect(tarjeta.text()).toContain('Anterior')
+    const tarjetas = wrapper.findAll('.calh-tarjeta-horario')
+    expect(tarjetas).toHaveLength(2)
+    expect(tarjetas[0].text()).toContain('Ana Quispe')
+    expect(tarjetas[0].text()).toContain('09:30')
+    expect(tarjetas[0].text()).toContain('12:00')
+    expect(tarjetas[0].findAll('button')).toHaveLength(0)
+
+    expect(tarjetas[1].classes()).toContain('calh-tarjeta-historica')
+    expect(tarjetas[1].text()).toContain('Luis Mamani')
+    expect(tarjetas[1].text()).toContain('14:00')
+    expect(tarjetas[1].text()).toContain('16:00')
+    expect(tarjetas[1].text()).toContain('Anterior')
+    expect(tarjetas[1].findAll('button')).toHaveLength(0)
   })
 
   it('abre el modal de asistencia diaria al pulsar Tomar asistencia de hoy para administrador', async () => {
@@ -163,7 +183,7 @@ describe('CalendarioHorariosView', () => {
     )
   })
 
-  it('muestra boton de asistencia para administrador en fechas no futuras y lo oculta en otros roles', async () => {
+  it('muestra boton de tomar asistencia de hoy solo a administrador y registrar horario a roles permitidos sin botones en tarjetas', async () => {
     const ocurr = [
       {
         idHorario: 10,
@@ -179,12 +199,14 @@ describe('CalendarioHorariosView', () => {
     ]
 
     const adminWrapper = await montar('ADMINISTRADOR', ocurr)
-    expect(adminWrapper.find('.calh-accion-asistencia').exists()).toBe(true)
+    expect(adminWrapper.find('.calh-boton-asistencia-hoy').exists()).toBe(true)
+    expect(adminWrapper.find('.calh-boton-primario').exists()).toBe(true)
+    expect(adminWrapper.find('.calh-tarjeta-horario button').exists()).toBe(false)
 
     const gestorWrapper = await montar('GESTOR_TAREAS', ocurr)
-    expect(gestorWrapper.find('.calh-accion-asistencia').exists()).toBe(false)
     expect(gestorWrapper.find('.calh-boton-primario').exists()).toBe(true)
     expect(gestorWrapper.find('.calh-boton-asistencia-hoy').exists()).toBe(false)
+    expect(gestorWrapper.find('.calh-tarjeta-horario button').exists()).toBe(false)
   })
 
   it('muestra el mensaje de error si falla la carga del calendario', async () => {
@@ -203,7 +225,6 @@ describe('CalendarioHorariosView', () => {
         plugins: [pinia],
         stubs: {
           HorarioFormModal: true,
-          AsistenciaFormModal: true,
           AsistenciaDiariaModal: true
         }
       }

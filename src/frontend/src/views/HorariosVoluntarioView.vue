@@ -31,7 +31,7 @@
                   Registra o modifica los días y horas recurrentes para este voluntario activo.
                 </template>
                 <template v-else>
-                  El voluntario no está ACTIVO; no se pueden crear ni editar horarios activos.
+                  Los horarios de periodos finalizados son únicamente históricos y no admiten modificaciones ni reactivación.
                 </template>
               </p>
             </div>
@@ -55,6 +55,7 @@
                 <tr>
                   <th>Día</th>
                   <th>Horario</th>
+                  <th>Periodo (Inicio – Fin)</th>
                   <th>Observaciones</th>
                   <th>Estado</th>
                   <th v-if="puedeGestionarHorarios">Acciones</th>
@@ -64,38 +65,47 @@
                 <tr
                   v-for="h in horarios"
                   :key="h.idHorario"
-                  :class="{ 'fila-historica': !h.activo && Boolean(h.fechaFinVigencia) }"
+                  :class="{ 'fila-historica': esHorarioHistorico(h) }"
                 >
                   <td><strong>{{ etiquetaDia(h.diaSemana) }}</strong></td>
                   <td>{{ recortarHora(h.horaInicio) }} &ndash; {{ recortarHora(h.horaFin) }}</td>
+                  <td>
+                    <div class="horv-periodo">
+                      <span><strong>Inicio:</strong> {{ formatearFecha(inicioEfectivoHorario(h)) || '—' }}</span>
+                      <span><strong>Fin:</strong> {{ formatearFecha(finEfectivoHorario(h)) || 'Vigente' }}</span>
+                    </div>
+                  </td>
                   <td>{{ h.observaciones || '&mdash;' }}</td>
                   <td>
                     <span
                       :class="[
                         'horv-badge',
-                        h.activo ? 'badge-activo' : (h.fechaFinVigencia ? 'badge-historico' : 'badge-inactivo')
+                        esHorarioHistorico(h) ? 'badge-historico' : (h.activo ? 'badge-activo' : 'badge-inactivo')
                       ]"
                     >
-                      {{ h.activo ? 'Activo' : (h.fechaFinVigencia ? `Anterior (hasta ${formatearFecha(h.fechaFinVigencia)})` : 'Inactivo') }}
+                      {{ esHorarioHistorico(h) ? 'Historial (Finalizado)' : (h.activo ? 'Activo' : 'Inactivo') }}
                     </span>
                   </td>
                   <td v-if="puedeGestionarHorarios" class="horv-acciones">
-                    <button
-                      type="button"
-                      class="horv-btn"
-                      :disabled="!voluntarioActivo || (!h.activo && Boolean(h.fechaFinVigencia))"
-                      @click="abrirEditarHorario(h)"
-                    >
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      class="horv-btn"
-                      :disabled="(!voluntarioActivo && !h.activo) || (!h.activo && Boolean(h.fechaFinVigencia))"
-                      @click="alternarEstadoHorario(h)"
-                    >
-                      {{ h.activo ? 'Desactivar' : 'Activar' }}
-                    </button>
+                    <template v-if="!esHorarioHistorico(h)">
+                      <button
+                        type="button"
+                        class="horv-btn"
+                        :disabled="!voluntarioActivo"
+                        @click="abrirEditarHorario(h)"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        class="horv-btn"
+                        :disabled="!voluntarioActivo && !h.activo"
+                        @click="alternarEstadoHorario(h)"
+                      >
+                        {{ h.activo ? 'Desactivar' : 'Activar' }}
+                      </button>
+                    </template>
+                    <span v-else class="horv-texto-finalizado">Solo historial</span>
                   </td>
                 </tr>
               </tbody>
@@ -248,6 +258,21 @@ const voluntarioActivo = computed(() => {
   return Boolean(voluntario.value.activo)
 })
 
+const esHorarioHistorico = (h) => {
+  if (!h) return false
+  if (h.fechaFinVigencia) return true
+  if (voluntario.value && String(voluntario.value.estado || '').toUpperCase() === 'FINALIZADO') {
+    return true
+  }
+  return false
+}
+
+const inicioEfectivoHorario = (h) =>
+  h?.fechaInicioVigencia || voluntario.value?.fechaIngreso || (h?.fechaCreacion ? String(h.fechaCreacion).slice(0, 10) : '')
+
+const finEfectivoHorario = (h) =>
+  h?.fechaFinVigencia || (String(voluntario.value?.estado || '').toUpperCase() === 'FINALIZADO' ? voluntario.value?.fechaConclusion : '')
+
 const etiquetaDia = (dia) =>
   DIAS_SEMANA.find((d) => d.valor === dia)?.etiqueta || dia || ''
 
@@ -318,6 +343,7 @@ const abrirNuevoHorario = () => {
 }
 
 const abrirEditarHorario = (h) => {
+  if (esHorarioHistorico(h)) return
   horarioSeleccionado.value = { ...h }
   modalHorarioVisible.value = true
 }
@@ -328,6 +354,7 @@ const cerrarModalHorario = () => {
 }
 
 const alternarEstadoHorario = async (h) => {
+  if (esHorarioHistorico(h)) return
   error.value = ''
   try {
     await horarioService.cambiarEstado(h.idHorario, !h.activo)
@@ -511,6 +538,13 @@ onMounted(cargarTodo)
 .fila-historica td {
   color: var(--texto-suave);
   background: #F6F5F3;
+}
+
+.horv-periodo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
 }
 
 .horv-sub {

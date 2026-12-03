@@ -87,7 +87,6 @@ async function montar(lista = VOLUNTARIOS_MOCK) {
       stubs: {
         Paginacion: true,
         CambiarEstadoVoluntarioModal: true,
-        HistorialVoluntarioModal: true,
       },
     },
   })
@@ -100,7 +99,7 @@ describe('VoluntariosView', () => {
     vi.clearAllMocks()
   })
 
-  it('muestra botones de Editar, Horarios e Historial solo para voluntarios activos', async () => {
+  it('muestra botones de Editar y Horarios solo para voluntarios activos y no muestra Ver Historial', async () => {
     const wrapper = await montar()
     const filas = wrapper.findAll('tbody tr')
 
@@ -108,9 +107,10 @@ describe('VoluntariosView', () => {
 
     // Fila 0: ACTIVO
     expect(filas[0].text()).toContain('Ana Quispe')
+    expect(filas[0].text()).toContain('Editar')
     expect(filas[0].text()).toContain('Horarios')
     expect(filas[0].text()).not.toContain('Disponibilidad')
-    expect(filas[0].text()).toContain('Ver Historial')
+    expect(filas[0].text()).not.toContain('Ver Historial')
     expect(filas[0].text()).toContain('Cambiar Estado')
 
     // Fila 1: INACTIVO
@@ -123,6 +123,7 @@ describe('VoluntariosView', () => {
     // Fila 2: FINALIZADO
     expect(filas[2].text()).toContain('Luis Mamani')
     expect(filas[2].text()).not.toContain('Horarios')
+    expect(filas[2].text()).not.toContain('Ver Historial')
     expect(filas[2].text()).toContain('Reactivar / Estado')
   })
 

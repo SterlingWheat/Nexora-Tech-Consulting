@@ -51,7 +51,7 @@ class HorarioCalendarioIntegrationTest {
     }
 
     private Voluntario nuevoVoluntario(String sufijo, String estado, Usuario usuario) {
-        LocalDate fechaIngreso = LocalDate.of(2026, 1, 15);
+        LocalDate fechaIngreso = LocalDate.of(2026, 11, 1);
         LocalDate fechaConclusion = Voluntario.ESTADO_FINALIZADO.equals(estado)
                 ? LocalDate.of(2026, 11, 15)
                 : null;
@@ -85,6 +85,7 @@ class HorarioCalendarioIntegrationTest {
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build());
 
         horarioRepository.save(HorarioVoluntario.builder()
@@ -93,6 +94,7 @@ class HorarioCalendarioIntegrationTest {
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build());
 
         horarioRepository.save(HorarioVoluntario.builder()
@@ -101,6 +103,7 @@ class HorarioCalendarioIntegrationTest {
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
                 .activo(false)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .fechaFinVigencia(LocalDate.of(2026, 11, 15))
                 .build());
 
@@ -135,6 +138,46 @@ class HorarioCalendarioIntegrationTest {
     }
 
     @Test
+    void obtenerCalendarioMensual_muestraSoloDiasDentroDelPeriodoDeParticipacion() {
+        String sufijo = UUID.randomUUID().toString().substring(0, 8);
+        Voluntario acotado = entityManager.persistFlushFind(Voluntario.builder()
+                .nombre("IT")
+                .apellido("Periodo")
+                .documento("IT-PER-" + sufijo)
+                .email("it-per-" + sufijo + "@example.test")
+                .institucion("UCB")
+                .carreraProfesion("Ingeniería de Sistemas")
+                .fechaIngreso(LocalDate.of(2026, 11, 8))
+                .fechaConclusion(LocalDate.of(2026, 11, 21))
+                .tipoVinculacion(Voluntario.VINCULACION_VOLUNTARIO)
+                .estado(Voluntario.ESTADO_ACTIVO)
+                .copiaCarnetEntregada(false)
+                .actaCompromisoFirmada(false)
+                .build());
+
+        horarioRepository.save(HorarioVoluntario.builder()
+                .voluntario(acotado)
+                .diaSemana(DiaSemana.SABADO)
+                .horaInicio(LocalTime.of(9, 30))
+                .horaFin(LocalTime.of(12, 0))
+                .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 8))
+                .build());
+
+        entityManager.flush();
+        entityManager.clear();
+
+        CalendarioHorarioResponseDTO calendario =
+                horarioService.obtenerCalendarioMensual(2026, 11, acotado.getIdVoluntario(), null);
+
+        // Sábados de noviembre: 7 (fuera antes de ingreso), 14 (dentro), 21 (dentro, igual a fechaConclusion), 28 (fuera)
+        List<LocalDate> fechas = calendario.getOcurrencias().stream()
+                .map(o -> o.getFecha())
+                .toList();
+        assertEquals(List.of(LocalDate.of(2026, 11, 14), LocalDate.of(2026, 11, 21)), fechas);
+    }
+
+    @Test
     void obtenerCalendarioMensual_excluyeVoluntarioActivoConCuentaDeUsuarioInactiva() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
         RolEntity rol = rolRepository.findByNombre("VOLUNTARIO")
@@ -154,6 +197,7 @@ class HorarioCalendarioIntegrationTest {
                 .horaInicio(LocalTime.of(8, 0))
                 .horaFin(LocalTime.of(11, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build());
         entityManager.flush();
         entityManager.clear();
@@ -182,6 +226,7 @@ class HorarioCalendarioIntegrationTest {
                 .horaInicio(LocalTime.of(14, 0))
                 .horaFin(LocalTime.of(18, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build());
         horarioRepository.save(HorarioVoluntario.builder()
                 .voluntario(sinHabilidad)
@@ -189,6 +234,7 @@ class HorarioCalendarioIntegrationTest {
                 .horaInicio(LocalTime.of(14, 0))
                 .horaFin(LocalTime.of(18, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build());
         entityManager.flush();
         entityManager.clear();

@@ -1,11 +1,11 @@
 package com.example.backend.service;
 
-import com.example.backend.dto.HistorialUnificadoResponseDTO;
 import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.model.DiaSemana;
 import com.example.backend.model.Habilidad;
+import com.example.backend.model.HorarioVoluntario;
 import com.example.backend.model.RolEntity;
 import com.example.backend.model.Usuario;
 import com.example.backend.model.Voluntario;
@@ -29,6 +29,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -201,6 +202,7 @@ class VoluntarioServiceImplTest {
         detalles.setActaCompromisoFirmada(true);
 
         when(repository.findById(1)).thenReturn(Optional.of(existente));
+        when(horarioVoluntarioRepository.findAllByVoluntarioId(1)).thenReturn(List.of());
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
         Voluntario resultado = service.actualizarVoluntario(1, detalles, null);
@@ -269,13 +271,24 @@ class VoluntarioServiceImplTest {
 
     @Test
     void cambiarEstado_aFinalizadoConFechaSalidaValida_guardaFechaConclusionYCierraHorariosVigentes() {
+        LocalDate fechaIngreso = LocalDate.of(2026, 2, 1);
+        LocalDate fechaSalida = LocalDate.of(2026, 11, 30);
         Voluntario voluntario = Voluntario.builder().idVoluntario(1).nombre("Ana").apellido("Quispe")
                 .documento("111").email("ana@correo.com")
-                .fechaIngreso(LocalDate.of(2026, 2, 1))
+                .fechaIngreso(fechaIngreso)
                 .estado(Voluntario.ESTADO_ACTIVO).build();
-        LocalDate fechaSalida = LocalDate.of(2026, 11, 30);
+        HorarioVoluntario horario = HorarioVoluntario.builder()
+                .idHorario(10)
+                .voluntario(voluntario)
+                .diaSemana(DiaSemana.SABADO)
+                .horaInicio(LocalTime.of(9, 30))
+                .horaFin(LocalTime.of(12, 0))
+                .activo(true)
+                .fechaInicioVigencia(fechaIngreso)
+                .build();
 
         when(repository.findById(1)).thenReturn(Optional.of(voluntario));
+        when(horarioVoluntarioRepository.findAllByVoluntarioId(1)).thenReturn(List.of(horario));
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
         Voluntario resultado = service.cambiarEstado(1, Voluntario.ESTADO_FINALIZADO, fechaSalida);
@@ -283,7 +296,10 @@ class VoluntarioServiceImplTest {
         assertEquals(Voluntario.ESTADO_FINALIZADO, resultado.getEstado());
         assertFalse(resultado.getActivo());
         assertEquals(fechaSalida, resultado.getFechaConclusion());
-        verify(horarioVoluntarioRepository).cerrarHorariosVigentesPorVoluntario(1, fechaSalida);
+        assertFalse(horario.getActivo());
+        assertEquals(fechaIngreso, horario.getFechaInicioVigencia());
+        assertEquals(fechaSalida, horario.getFechaFinVigencia());
+        verify(horarioVoluntarioRepository).save(horario);
     }
 
     @Test
@@ -326,6 +342,7 @@ class VoluntarioServiceImplTest {
                 .usuario(usuario).build();
 
         when(repository.findById(1)).thenReturn(Optional.of(voluntario));
+        when(horarioVoluntarioRepository.findAllByVoluntarioId(1)).thenReturn(List.of());
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
         when(repository.save(any(Voluntario.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -414,16 +431,5 @@ class VoluntarioServiceImplTest {
         assertEquals(37, resultado.getTotalElements());
         assertEquals(4, resultado.getTotalPages());
         assertEquals(2, resultado.getNumber());
-    }
-
-    @Test
-    void obtenerHistorialUnificado_verificaExistenciaVoluntario_retornaLista() {
-        Voluntario existente = Voluntario.builder().idVoluntario(1).estado(Voluntario.ESTADO_ACTIVO).build();
-        when(repository.findById(1)).thenReturn(Optional.of(existente));
-
-        List<HistorialUnificadoResponseDTO> historial = service.obtenerHistorialUnificado(1, LocalDate.now(), LocalDate.now());
-
-        assertNotNull(historial);
-        verify(repository).findById(1);
     }
 }

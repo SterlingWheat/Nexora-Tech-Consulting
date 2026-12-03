@@ -70,6 +70,7 @@ class AsistenciaVoluntarioServiceImplTest {
                 .idVoluntario(1)
                 .nombre("Ana")
                 .apellido("Quispe")
+                .fechaIngreso(LocalDate.of(2026, 11, 1))
                 .estado(Voluntario.ESTADO_ACTIVO)
                 .build();
     }
@@ -82,6 +83,7 @@ class AsistenciaVoluntarioServiceImplTest {
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build();
     }
 
@@ -123,6 +125,69 @@ class AsistenciaVoluntarioServiceImplTest {
         assertEquals("Admin Principal", resultado.getRegistradoPor());
         assertEquals("Sin novedad", resultado.getObservaciones());
         assertFalse(resultado.getFinalizada());
+    }
+
+    @Test
+    void registrarAsistencia_hastaFechaDeSalidaInclusive_permiteRegistro() {
+        LocalDate fechaSalida = LocalDate.of(2026, 11, 28);
+        Voluntario finalizado = Voluntario.builder()
+                .idVoluntario(1)
+                .nombre("Ana")
+                .apellido("Quispe")
+                .fechaIngreso(LocalDate.of(2026, 11, 1))
+                .fechaConclusion(fechaSalida)
+                .estado(Voluntario.ESTADO_FINALIZADO)
+                .build();
+        HorarioVoluntario horario = HorarioVoluntario.builder()
+                .idHorario(10)
+                .voluntario(finalizado)
+                .diaSemana(DiaSemana.SABADO)
+                .horaInicio(LocalTime.of(9, 30))
+                .horaFin(LocalTime.of(12, 0))
+                .activo(false)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
+                .fechaFinVigencia(fechaSalida)
+                .build();
+
+        when(voluntarioRepository.findById(1)).thenReturn(Optional.of(finalizado));
+        when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(horario));
+        when(asistenciaRepository.existsByVoluntarioIdVoluntarioAndHorarioIdHorarioAndFechaAsistencia(
+                1, 10, fechaSalida)).thenReturn(false);
+        when(asistenciaRepository.save(any(AsistenciaVoluntario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AsistenciaResponseDTO res = service.registrarAsistencia(requestSabadoValido(), null);
+
+        assertEquals(fechaSalida, res.getFechaAsistencia());
+        assertEquals("PRESENTE", res.getEstadoAsistencia());
+    }
+
+    @Test
+    void registrarAsistencia_posteriorAFechaDeSalida_lanzaValidacion() {
+        Voluntario finalizado = Voluntario.builder()
+                .idVoluntario(1)
+                .nombre("Ana")
+                .apellido("Quispe")
+                .fechaIngreso(LocalDate.of(2026, 11, 1))
+                .fechaConclusion(LocalDate.of(2026, 11, 21))
+                .estado(Voluntario.ESTADO_FINALIZADO)
+                .build();
+        HorarioVoluntario horario = HorarioVoluntario.builder()
+                .idHorario(10)
+                .voluntario(finalizado)
+                .diaSemana(DiaSemana.SABADO)
+                .horaInicio(LocalTime.of(9, 30))
+                .horaFin(LocalTime.of(12, 0))
+                .activo(false)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
+                .fechaFinVigencia(LocalDate.of(2026, 11, 21))
+                .build();
+
+        when(voluntarioRepository.findById(1)).thenReturn(Optional.of(finalizado));
+        when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(horario));
+
+        assertThrows(BusinessValidationException.class,
+                () -> service.registrarAsistencia(requestSabadoValido(), null));
+        verify(asistenciaRepository, never()).save(any());
     }
 
     @Test

@@ -37,13 +37,27 @@ describe('horarioService', () => {
     expect(url).toMatch(/habilidadId=3/)
   })
 
-  it('listarPorVoluntario consulta el endpoint correspondiente', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, []))
+  it('listarPorVoluntario consulta el endpoint y conserva fechas de inicio y fin de vigencia', async () => {
+    const horarios = [
+      {
+        idHorario: 10,
+        idVoluntario: 4,
+        diaSemana: 'SABADO',
+        horaInicio: '09:30:00',
+        horaFin: '12:00:00',
+        activo: false,
+        fechaInicioVigencia: '2026-03-01',
+        fechaFinVigencia: '2026-11-25'
+      }
+    ]
+    const fetchMock = vi.fn().mockResolvedValue(respuesta(true, horarios))
     vi.stubGlobal('fetch', fetchMock)
 
-    await horarioService.listarPorVoluntario(4)
+    const res = await horarioService.listarPorVoluntario(4)
 
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/horarios\/voluntario\/4$/)
+    expect(res[0].fechaInicioVigencia).toBe('2026-03-01')
+    expect(res[0].fechaFinVigencia).toBe('2026-11-25')
   })
 
   it('crear envia POST con el cuerpo del horario', async () => {

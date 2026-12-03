@@ -106,6 +106,11 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
                     continue;
                 }
 
+                LocalDate inicioEfectivo = resolverFechaInicioEfectiva(horario, voluntario);
+                if (inicioEfectivo != null && fecha.isBefore(inicioEfectivo)) {
+                    continue;
+                }
+
                 boolean esFinalizado = Voluntario.ESTADO_FINALIZADO.equals(estadoVol);
                 if (esFinalizado) {
                     if (!Boolean.TRUE.equals(horario.getActivo()) && horario.getFechaFinVigencia() == null) {
@@ -131,6 +136,12 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
                             .build());
                 } else {
                     if (!Boolean.TRUE.equals(horario.getActivo())) {
+                        continue;
+                    }
+                    LocalDate limiteFin = horario.getFechaFinVigencia() != null
+                            ? horario.getFechaFinVigencia()
+                            : voluntario.getFechaConclusion();
+                    if (limiteFin != null && fecha.isAfter(limiteFin)) {
                         continue;
                     }
                     ocurrencias.add(CalendarioHorarioFranjaDTO.builder()
@@ -187,12 +198,17 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
                 request.getHoraFin(),
                 null);
 
+        LocalDate inicioVigencia = voluntario.getFechaIngreso() != null
+                ? voluntario.getFechaIngreso()
+                : LocalDate.now();
+
         HorarioVoluntario entidad = HorarioVoluntario.builder()
                 .voluntario(voluntario)
                 .diaSemana(request.getDiaSemana())
                 .horaInicio(request.getHoraInicio())
                 .horaFin(request.getHoraFin())
                 .activo(request.getActivo() != null ? request.getActivo() : Boolean.TRUE)
+                .fechaInicioVigencia(inicioVigencia)
                 .observaciones(normalizarObservaciones(request.getObservaciones()))
                 .build();
 
@@ -205,6 +221,8 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
         validarRequest(request);
         HorarioVoluntario existente = horarioRepository.findByIdWithVoluntario(idHorario)
                 .orElseThrow(() -> new ResourceNotFoundException("Horario no encontrado con ID: " + idHorario));
+
+        validarHorarioNoFinalizado(existente);
 
         Voluntario voluntarioDestino = request.getIdVoluntario() != null
                 ? exigirVoluntario(request.getIdVoluntario())
@@ -225,6 +243,9 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
         if (request.getActivo() != null) {
             existente.setActivo(request.getActivo());
         }
+        if (existente.getFechaInicioVigencia() == null && voluntarioDestino.getFechaIngreso() != null) {
+            existente.setFechaInicioVigencia(voluntarioDestino.getFechaIngreso());
+        }
         existente.setObservaciones(normalizarObservaciones(request.getObservaciones()));
 
         return aDTO(horarioRepository.save(existente));
@@ -235,6 +256,11 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
     public HorarioResponseDTO cambiarEstadoHorario(Integer idHorario, boolean activo) {
         HorarioVoluntario existente = horarioRepository.findByIdWithVoluntario(idHorario)
                 .orElseThrow(() -> new ResourceNotFoundException("Horario no encontrado con ID: " + idHorario));
+
+        if (existente.getFechaFinVigencia() != null) {
+            throw new BusinessValidationException(
+                    "El horario pertenece a un periodo finalizado y es únicamente histórico.");
+        }
 
         if (activo) {
             validarVoluntarioActivoParaHorario(existente.getVoluntario());
@@ -254,6 +280,28 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
     @Transactional
     public int cerrarHorariosVigentesPorVoluntario(Integer idVoluntario, LocalDate fechaFinVigencia) {
         return horarioRepository.cerrarHorariosVigentesPorVoluntario(idVoluntario, fechaFinVigencia);
+    }
+
+    private LocalDate resolverFechaInicioEfectiva(HorarioVoluntario horario, Voluntario voluntario) {
+        if (horario.getFechaInicioVigencia() != null) {
+            return horario.getFechaInicioVigencia();
+        }
+        if (voluntario != null && voluntario.getFechaIngreso() != null) {
+            return voluntario.getFechaIngreso();
+        }
+        return horario.getFechaCreacion() != null ? horario.getFechaCreacion().toLocalDate() : null;
+    }
+
+    private void validarHorarioNoFinalizado(HorarioVoluntario horario) {
+        if (horario.getFechaFinVigencia() != null) {
+            throw new BusinessValidationException(
+                    "El horario pertenece a un periodo finalizado y es únicamente histórico.");
+        }
+        Voluntario v = horario.getVoluntario();
+        if (v != null && Voluntario.ESTADO_FINALIZADO.equalsIgnoreCase(v.getEstado())) {
+            throw new BusinessValidationException(
+                    "El horario pertenece a un voluntario finalizado y es únicamente histórico.");
+        }
     }
 
     private Voluntario exigirVoluntario(Integer idVoluntario) {
@@ -320,6 +368,12 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
 
     private HorarioResponseDTO aDTO(HorarioVoluntario h) {
         Voluntario v = h.getVoluntario();
+        LocalDate inicioEfectivo = resolverFechaInicioEfectiva(h, v);
+        LocalDate finEfectivo = h.getFechaFinVigencia() != null
+                ? h.getFechaFinVigencia()
+                : (v != null && Voluntario.ESTADO_FINALIZADO.equalsIgnoreCase(v.getEstado())
+                        ? v.getFechaConclusion()
+                        : null);
         return HorarioResponseDTO.builder()
                 .idHorario(h.getIdHorario())
                 .idVoluntario(v.getIdVoluntario())
@@ -330,6 +384,8 @@ public class HorarioVoluntarioServiceImpl implements HorarioVoluntarioService {
                 .horaInicio(h.getHoraInicio())
                 .horaFin(h.getHoraFin())
                 .activo(Boolean.TRUE.equals(h.getActivo()))
+                .fechaInicioVigencia(inicioEfectivo)
+                .fechaFinVigencia(finEfectivo)
                 .observaciones(h.getObservaciones())
                 .fechaCreacion(h.getFechaCreacion())
                 .fechaModificacion(h.getFechaModificacion())

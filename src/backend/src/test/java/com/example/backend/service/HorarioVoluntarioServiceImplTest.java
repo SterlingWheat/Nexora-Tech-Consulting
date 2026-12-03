@@ -58,6 +58,7 @@ class HorarioVoluntarioServiceImplTest {
                 .idVoluntario(1)
                 .nombre("Ana")
                 .apellido("Quispe")
+                .fechaIngreso(LocalDate.of(2026, 11, 1))
                 .estado(Voluntario.ESTADO_ACTIVO)
                 .build();
     }
@@ -92,6 +93,8 @@ class HorarioVoluntarioServiceImplTest {
         assertEquals(DiaSemana.SABADO, resultado.getDiaSemana());
         assertEquals(LocalTime.of(9, 30), resultado.getHoraInicio());
         assertEquals(LocalTime.of(12, 0), resultado.getHoraFin());
+        assertEquals(LocalDate.of(2026, 11, 1), resultado.getFechaInicioVigencia());
+        assertNull(resultado.getFechaFinVigencia());
         assertEquals("Turno mañana", resultado.getObservaciones());
         assertTrue(resultado.getActivo());
     }
@@ -111,6 +114,46 @@ class HorarioVoluntarioServiceImplTest {
         req.setDiaSemana(DiaSemana.DOMINGO);
 
         assertThrows(BusinessValidationException.class, () -> service.actualizarHorario(10, req));
+        verify(horarioRepository, never()).save(any());
+    }
+
+    @Test
+    void actualizarHorario_horarioFinalizado_lanzaBusinessValidationException() {
+        Voluntario ana = voluntarioActivo();
+        HorarioVoluntario historico = HorarioVoluntario.builder()
+                .idHorario(10)
+                .voluntario(ana)
+                .diaSemana(DiaSemana.SABADO)
+                .horaInicio(LocalTime.of(9, 30))
+                .horaFin(LocalTime.of(12, 0))
+                .activo(false)
+                .fechaInicioVigencia(LocalDate.of(2026, 1, 15))
+                .fechaFinVigencia(LocalDate.of(2026, 6, 30))
+                .build();
+
+        when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(historico));
+
+        assertThrows(BusinessValidationException.class, () -> service.actualizarHorario(10, requestValido()));
+        verify(horarioRepository, never()).save(any());
+    }
+
+    @Test
+    void cambiarEstadoHorario_horarioFinalizado_lanzaBusinessValidationException() {
+        Voluntario ana = voluntarioActivo();
+        HorarioVoluntario historico = HorarioVoluntario.builder()
+                .idHorario(10)
+                .voluntario(ana)
+                .diaSemana(DiaSemana.SABADO)
+                .horaInicio(LocalTime.of(9, 30))
+                .horaFin(LocalTime.of(12, 0))
+                .activo(false)
+                .fechaInicioVigencia(LocalDate.of(2026, 1, 15))
+                .fechaFinVigencia(LocalDate.of(2026, 6, 30))
+                .build();
+
+        when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(historico));
+
+        assertThrows(BusinessValidationException.class, () -> service.cambiarEstadoHorario(10, true));
         verify(horarioRepository, never()).save(any());
     }
 
@@ -200,6 +243,7 @@ class HorarioVoluntarioServiceImplTest {
                 .horaInicio(LocalTime.of(14, 0))
                 .horaFin(LocalTime.of(17, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build();
 
         when(horarioRepository.findByIdWithVoluntario(10)).thenReturn(Optional.of(existente));
@@ -225,6 +269,7 @@ class HorarioVoluntarioServiceImplTest {
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .build();
 
         List<LocalDate> finalizados = List.of(LocalDate.of(2026, 11, 21));
@@ -255,6 +300,7 @@ class HorarioVoluntarioServiceImplTest {
                 .idVoluntario(3)
                 .nombre("Luis")
                 .apellido("Mamani")
+                .fechaIngreso(LocalDate.of(2026, 11, 1))
                 .estado(Voluntario.ESTADO_FINALIZADO)
                 .fechaConclusion(LocalDate.of(2026, 11, 15))
                 .build();
@@ -265,6 +311,7 @@ class HorarioVoluntarioServiceImplTest {
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
                 .activo(false)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
                 .fechaFinVigencia(LocalDate.of(2026, 11, 15))
                 .build();
 

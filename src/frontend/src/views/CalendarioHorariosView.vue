@@ -6,8 +6,8 @@
           <span class="calh-etiqueta">CALENDARIO DE HORARIOS DE VOLUNTARIOS</span>
           <h1>Visualiza y gestiona los <em>horarios mensuales.</em></h1>
           <p class="calh-descripcion">
-            Consulta los patrones recurrentes de voluntarios activos y el historial de finalizados a lo largo del mes,
-            registra o modifica horarios y controla la asistencia de los voluntarios.
+            Consulta los patrones recurrentes de voluntarios activos y el historial dentro de su periodo de participación,
+            registra horarios y controla la asistencia diaria hasta la fecha de finalización inclusive.
           </p>
         </div>
 
@@ -160,26 +160,6 @@
                   <span v-if="occ.historico" class="calh-badge-historico">Anterior</span>
                 </div>
                 <span>{{ recortarHora(occ.horaInicio) }} &ndash; {{ recortarHora(occ.horaFin) }}</span>
-                <small v-if="occ.observaciones" class="calh-obs">{{ occ.observaciones }}</small>
-              </div>
-
-              <div class="calh-tarjeta-acciones" v-if="!occ.historico">
-                <button
-                  v-if="puedeGestionarHorarios"
-                  type="button"
-                  class="calh-accion-btn"
-                  @click="abrirEditarHorario(occ)"
-                >
-                  Editar
-                </button>
-                <button
-                  v-if="esAdministrador && !esFechaFutura(occ.fecha)"
-                  type="button"
-                  class="calh-accion-btn calh-accion-asistencia"
-                  @click="abrirAsistencia(occ)"
-                >
-                  Asistencia
-                </button>
               </div>
             </div>
           </div>
@@ -196,18 +176,11 @@
 
     <HorarioFormModal
       :visible="modalHorarioVisible"
-      :horario="horarioEnEdicion"
+      :horario="null"
       :voluntarios="voluntariosActivos"
       :dia-por-defecto="diaPorDefectoModal"
       @close="cerrarModalHorario"
       @guardado="cargarCalendario"
-    />
-
-    <AsistenciaFormModal
-      :visible="modalAsistenciaVisible"
-      :ocurrencia="ocurrenciaParaAsistencia"
-      @close="cerrarModalAsistencia"
-      @guardada="cargarCalendario"
     />
 
     <AsistenciaDiariaModal
@@ -226,7 +199,6 @@ import { horarioService, DIAS_SEMANA } from '../services/horarioService'
 import { voluntarioService } from '../services/voluntarioService'
 import { habilidadService } from '../services/habilidadService'
 import HorarioFormModal from '../components/HorarioFormModal.vue'
-import AsistenciaFormModal from '../components/AsistenciaFormModal.vue'
 import AsistenciaDiariaModal from '../components/AsistenciaDiariaModal.vue'
 
 const CABECERA_DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
@@ -254,11 +226,7 @@ const cargando = ref(true)
 const error = ref('')
 
 const modalHorarioVisible = ref(false)
-const horarioEnEdicion = ref(null)
 const diaPorDefectoModal = ref('')
-
-const modalAsistenciaVisible = ref(false)
-const ocurrenciaParaAsistencia = ref(null)
 
 const modalAsistenciaDiariaVisible = ref(false)
 const fechaAsistenciaDiaria = ref('')
@@ -273,8 +241,6 @@ const aISO = (d) => {
 const hoyISO = aISO(new Date())
 
 const recortarHora = (h) => (h ? String(h).slice(0, 5) : '')
-
-const esFechaFutura = (fechaIso) => fechaIso > hoyISO
 
 const esDomingo = (d) => d.getDay() === 0
 
@@ -360,39 +326,13 @@ const diaSemanaDesdeFecha = (d) => {
 
 const abrirNuevoHorario = (dia = null) => {
   if (dia && esDomingo(dia)) return
-  horarioEnEdicion.value = null
   const candidato = dia ? diaSemanaDesdeFecha(dia) : 'SABADO'
   diaPorDefectoModal.value = candidato === 'DOMINGO' ? 'SABADO' : candidato
   modalHorarioVisible.value = true
 }
 
-const abrirEditarHorario = (occ) => {
-  horarioEnEdicion.value = {
-    idHorario: occ.idHorario,
-    idVoluntario: occ.idVoluntario,
-    diaSemana: occ.diaSemana,
-    horaInicio: occ.horaInicio,
-    horaFin: occ.horaFin,
-    activo: true,
-    observaciones: occ.observaciones || ''
-  }
-  diaPorDefectoModal.value = ''
-  modalHorarioVisible.value = true
-}
-
 const cerrarModalHorario = () => {
   modalHorarioVisible.value = false
-  horarioEnEdicion.value = null
-}
-
-const abrirAsistencia = (occ) => {
-  ocurrenciaParaAsistencia.value = occ
-  modalAsistenciaVisible.value = true
-}
-
-const cerrarModalAsistencia = () => {
-  modalAsistenciaVisible.value = false
-  ocurrenciaParaAsistencia.value = null
 }
 
 const abrirAsistenciaHoy = () => {
@@ -742,7 +682,7 @@ onMounted(async () => {
   border: 1px solid var(--crema);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .calh-tarjeta-historica {
@@ -782,41 +722,6 @@ onMounted(async () => {
 
 .calh-tarjeta-info span {
   color: var(--texto-suave);
-}
-
-.calh-obs {
-  color: var(--texto-suave);
-  font-size: 10px;
-}
-
-.calh-tarjeta-acciones {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.calh-accion-btn {
-  padding: 3px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--salvia-claro);
-  background: transparent;
-  color: var(--texto);
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.calh-accion-btn:hover {
-  background: var(--crema);
-}
-
-.calh-accion-asistencia {
-  border-color: #50704B;
-  color: #50704B;
-}
-
-.calh-accion-asistencia:hover {
-  background: #E8F2E5;
 }
 
 @media (max-width: 960px) {

@@ -3,7 +3,6 @@ package com.example.backend.controller;
 import com.example.backend.dto.AsistenciaDiariaRequestDTO;
 import com.example.backend.dto.AsistenciaRequestDTO;
 import com.example.backend.dto.AsistenciaResponseDTO;
-//import com.example.backend.dto.RegistroAsistenciaDTO;
 import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.GlobalExceptionHandler;
@@ -185,6 +184,19 @@ class AsistenciaVoluntarioControllerTest {
                         .content(VALIDO_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(containsString("no corresponde")));
+    }
+
+    @Test
+    void postRegistrar_posteriorAFechaDeSalida_devuelve400() throws Exception {
+        when(service.registrarAsistencia(any(AsistenciaRequestDTO.class), eq("admin@casaamandita.org")))
+                .thenThrow(new BusinessValidationException("La fecha de asistencia supera la fecha de salida."));
+
+        mvc.perform(post("/api/asistencias")
+                        .principal(authAdmin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALIDO_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("fecha de salida")));
     }
 
     @Test

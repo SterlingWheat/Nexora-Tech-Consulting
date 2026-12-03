@@ -350,7 +350,7 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
             Voluntario voluntario,
             HorarioVoluntario horario,
             LocalDate fechaAsistencia,
-            boolean exigirHorarioActivo) {
+            boolean exigirHorarioVigente) {
         if (!horario.getVoluntario().getIdVoluntario().equals(voluntario.getIdVoluntario())) {
             throw new BusinessValidationException(
                     "El horario seleccionado no pertenece al voluntario indicado.");
@@ -365,7 +365,25 @@ public class AsistenciaVoluntarioServiceImpl implements AsistenciaVoluntarioServ
             throw new BusinessValidationException(
                     "No se puede registrar asistencia para una fecha futura.");
         }
-        if (exigirHorarioActivo && !Boolean.TRUE.equals(horario.getActivo())) {
+
+        LocalDate inicioEfectivo = horario.getFechaInicioVigencia() != null
+                ? horario.getFechaInicioVigencia()
+                : voluntario.getFechaIngreso();
+        if (inicioEfectivo != null && fechaAsistencia.isBefore(inicioEfectivo)) {
+            throw new BusinessValidationException(
+                    "La fecha de asistencia (" + fechaAsistencia + ") es anterior al inicio del periodo (" + inicioEfectivo + ").");
+        }
+
+        LocalDate limiteSalida = voluntario.getFechaConclusion() != null
+                ? voluntario.getFechaConclusion()
+                : horario.getFechaFinVigencia();
+        if (limiteSalida != null && fechaAsistencia.isAfter(limiteSalida)) {
+            throw new BusinessValidationException(
+                    "La fecha de asistencia (" + fechaAsistencia + ") supera la fecha de salida (" + limiteSalida + ").");
+        }
+
+        boolean dentroDeFechaSalida = limiteSalida != null && !fechaAsistencia.isAfter(limiteSalida);
+        if (exigirHorarioVigente && !Boolean.TRUE.equals(horario.getActivo()) && !dentroDeFechaSalida) {
             throw new BusinessValidationException(
                     "No se puede registrar asistencia sobre un horario inactivo.");
         }

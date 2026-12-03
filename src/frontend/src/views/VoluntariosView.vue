@@ -5,7 +5,7 @@
         <span class="vols-etiqueta">PADRÓN DE VOLUNTARIOS</span>
         <h1>Gestión de <em>voluntarios.</em></h1>
         <p>
-          Registra voluntarios, mantén sus datos personales e institucionales al día y consulta su historial.
+          Registra voluntarios, mantén sus datos personales e institucionales al día y administra sus horarios.
           Habilita su acceso si necesitan ingresar al sistema.
         </p>
       </div>
@@ -116,7 +116,6 @@
                     <template v-if="estadoDe(v) === 'ACTIVO'">
                       <button class="vols-boton-editar" @click="editar(v.idVoluntario)">Editar</button>
                       <button class="vols-boton-editar vols-boton-disp" @click="verHorarios(v.idVoluntario)">Horarios</button>
-                      <button class="vols-boton-editar vols-boton-historial" @click="abrirModalHistorial(v)">Ver Historial</button>
 
                       <button
                         v-if="!v.idUsuario"
@@ -181,13 +180,6 @@
       @close="cerrarModalEstado"
       @estadoCambiado="onEstadoCambiado"
     />
-
-    <!-- Modal de Historial Unificado -->
-    <HistorialVoluntarioModal
-      :visible="modalHistorialVisible"
-      :voluntario="voluntarioSeleccionadoHistorial"
-      @close="cerrarModalHistorial"
-    />
   </section>
 </template>
 
@@ -199,7 +191,6 @@ import { habilidadService } from '../services/habilidadService'
 import { DIAS_SEMANA } from '../services/horarioService'
 import Paginacion from '../components/Paginacion.vue'
 import CambiarEstadoVoluntarioModal from '../components/CambiarEstadoVoluntarioModal.vue'
-import HistorialVoluntarioModal from '../components/HistorialVoluntarioModal.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -215,9 +206,6 @@ const guardandoAcceso = ref(false)
 
 const modalEstadoVisible = ref(false)
 const voluntarioParaEstado = ref(null)
-
-const modalHistorialVisible = ref(false)
-const voluntarioSeleccionadoHistorial = ref(null)
 
 const PAGE_SIZE = 10
 const filtrosEstado = [
@@ -339,16 +327,6 @@ onMounted(async () => {
 const irANuevo = () => router.push('/voluntarios/nuevo')
 const editar = (id) => router.push(`/voluntarios/editar/${id}`)
 const verHorarios = (id) => router.push(`/voluntarios/${id}/horarios`)
-
-const abrirModalHistorial = (voluntario) => {
-  voluntarioSeleccionadoHistorial.value = voluntario
-  modalHistorialVisible.value = true
-}
-
-const cerrarModalHistorial = () => {
-  modalHistorialVisible.value = false
-  voluntarioSeleccionadoHistorial.value = null
-}
 
 const abrirModalAcceso = (voluntario) => {
   voluntarioSeleccionado.value = voluntario
@@ -634,13 +612,6 @@ const onEstadoCambiado = async () => {
 }
 .vols-boton-editar:hover {
   background: var(--crema);
-}
-.vols-boton-historial {
-  border-color: #6C5CE7;
-  color: #6C5CE7;
-}
-.vols-boton-historial:hover {
-  background: #F1F0FD;
 }
 .btn-habilitar {
   border-color: #4B6E91;

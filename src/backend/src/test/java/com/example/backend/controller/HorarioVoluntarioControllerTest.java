@@ -75,6 +75,8 @@ class HorarioVoluntarioControllerTest {
                 .horaInicio(LocalTime.of(9, 30))
                 .horaFin(LocalTime.of(12, 0))
                 .activo(true)
+                .fechaInicioVigencia(LocalDate.of(2026, 11, 1))
+                .fechaFinVigencia(null)
                 .observaciones("Apoyo en recepción")
                 .build();
     }
@@ -140,13 +142,14 @@ class HorarioVoluntarioControllerTest {
     }
 
     @Test
-    void getPorVoluntario_devuelve200ConLista() throws Exception {
+    void getPorVoluntario_devuelve200ConListaEIncluyeFechasDeVigencia() throws Exception {
         when(service.listarHorariosPorVoluntario(1)).thenReturn(List.of(respuestaHorario()));
 
         mvc.perform(get("/api/horarios/voluntario/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].idHorario").value(10))
-                .andExpect(jsonPath("$[0].diaSemana").value("SABADO"));
+                .andExpect(jsonPath("$[0].diaSemana").value("SABADO"))
+                .andExpect(jsonPath("$[0].fechaInicioVigencia").value("2026-11-01"));
     }
 
     @Test
@@ -159,7 +162,8 @@ class HorarioVoluntarioControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.idHorario").value(10))
                 .andExpect(jsonPath("$.idVoluntario").value(1))
-                .andExpect(jsonPath("$.diaSemana").value("SABADO"));
+                .andExpect(jsonPath("$.diaSemana").value("SABADO"))
+                .andExpect(jsonPath("$.fechaInicioVigencia").value("2026-11-01"));
     }
 
     @Test
@@ -222,6 +226,18 @@ class HorarioVoluntarioControllerTest {
     }
 
     @Test
+    void putActualizar_horarioFinalizado_devuelve400() throws Exception {
+        when(service.actualizarHorario(eq(10), any(HorarioRequestDTO.class)))
+                .thenThrow(new BusinessValidationException("El horario pertenece a un periodo finalizado y es únicamente histórico."));
+
+        mvc.perform(put("/api/horarios/10")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALIDO_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("histórico")));
+    }
+
+    @Test
     void putActualizar_horarioInexistente_devuelve404() throws Exception {
         when(service.actualizarHorario(eq(99), any(HorarioRequestDTO.class)))
                 .thenThrow(new ResourceNotFoundException("Horario no encontrado con ID: 99"));
@@ -243,5 +259,15 @@ class HorarioVoluntarioControllerTest {
                 .andExpect(jsonPath("$.activo").value(false));
 
         verify(service).cambiarEstadoHorario(10, false);
+    }
+
+    @Test
+    void patchEstado_horarioFinalizado_devuelve400() throws Exception {
+        when(service.cambiarEstadoHorario(10, true))
+                .thenThrow(new BusinessValidationException("El horario pertenece a un periodo finalizado y es únicamente histórico."));
+
+        mvc.perform(patch("/api/horarios/10/estado").param("activo", "true"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("histórico")));
     }
 }

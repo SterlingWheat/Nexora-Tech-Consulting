@@ -1,11 +1,11 @@
 package com.example.backend.service.impl;
 
-import com.example.backend.dto.HistorialUnificadoResponseDTO;
 import com.example.backend.exception.BusinessValidationException;
 import com.example.backend.exception.ConflictException;
 import com.example.backend.exception.ResourceNotFoundException;
 import com.example.backend.model.DiaSemana;
 import com.example.backend.model.Habilidad;
+import com.example.backend.model.HorarioVoluntario;
 import com.example.backend.model.RolEntity;
 import com.example.backend.model.Usuario;
 import com.example.backend.model.Voluntario;
@@ -24,7 +24,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -126,9 +125,10 @@ public class VoluntarioServiceImpl implements VoluntarioService {
             throw new ConflictException("Ya existe un voluntario registrado con el correo " + detalles.getEmail());
         }
 
+        LocalDate fechaIngresoAnterior = existente.getFechaIngreso();
         LocalDate fechaIngresoEfectiva = detalles.getFechaIngreso() != null
                 ? detalles.getFechaIngreso()
-                : existente.getFechaIngreso();
+                : fechaIngresoAnterior;
 
         if (fechaIngresoEfectiva != null
                 && existente.getFechaConclusion() != null
@@ -163,7 +163,23 @@ public class VoluntarioServiceImpl implements VoluntarioService {
             existente.getHabilidades().clear();
         }
 
-        return voluntarioRepository.save(existente);
+        Voluntario guardado = voluntarioRepository.save(existente);
+
+        if (horarioVoluntarioRepository != null
+                && fechaIngresoEfectiva != null
+                && !Objects.equals(fechaIngresoAnterior, fechaIngresoEfectiva)) {
+            List<HorarioVoluntario> horarios = horarioVoluntarioRepository.findAllByVoluntarioId(idVoluntario);
+            for (HorarioVoluntario h : horarios) {
+                if (Boolean.TRUE.equals(h.getActivo())
+                        && h.getFechaFinVigencia() == null
+                        && (h.getFechaInicioVigencia() == null || Objects.equals(h.getFechaInicioVigencia(), fechaIngresoAnterior))) {
+                    h.setFechaInicioVigencia(fechaIngresoEfectiva);
+                    horarioVoluntarioRepository.save(h);
+                }
+            }
+        }
+
+        return guardado;
     }
 
     @Override
@@ -229,10 +245,35 @@ public class VoluntarioServiceImpl implements VoluntarioService {
             }
             voluntario.setFechaConclusion(fechaConclusion);
             if (horarioVoluntarioRepository != null) {
-                horarioVoluntarioRepository.cerrarHorariosVigentesPorVoluntario(idVoluntario, fechaConclusion);
+                List<HorarioVoluntario> horarios = horarioVoluntarioRepository.findAllByVoluntarioId(idVoluntario);
+                for (HorarioVoluntario h : horarios) {
+                    if (h.getFechaFinVigencia() == null) {
+                        if (h.getFechaInicioVigencia() == null) {
+                            LocalDate inicioBase = voluntario.getFechaIngreso() != null
+                                    ? voluntario.getFechaIngreso()
+                                    : (h.getFechaCreacion() != null ? h.getFechaCreacion().toLocalDate() : fechaConclusion);
+                            h.setFechaInicioVigencia(inicioBase.isAfter(fechaConclusion) ? fechaConclusion : inicioBase);
+                        }
+                        h.setFechaFinVigencia(fechaConclusion);
+                        h.setActivo(false);
+                        horarioVoluntarioRepository.save(h);
+                    }
+                }
             }
         } else {
             voluntario.setFechaConclusion(null);
+            if (Voluntario.ESTADO_ACTIVO.equals(estadoNormalizado)
+                    && Voluntario.ESTADO_FINALIZADO.equals(estadoAnterior)
+                    && horarioVoluntarioRepository != null) {
+                LocalDate fechaReactivacion = LocalDate.now();
+                List<HorarioVoluntario> horarios = horarioVoluntarioRepository.findAllByVoluntarioId(idVoluntario);
+                for (HorarioVoluntario h : horarios) {
+                    if (Boolean.TRUE.equals(h.getActivo()) && h.getFechaFinVigencia() == null) {
+                        h.setFechaInicioVigencia(fechaReactivacion);
+                        horarioVoluntarioRepository.save(h);
+                    }
+                }
+            }
         }
 
         voluntario.setEstado(estadoNormalizado);
@@ -318,15 +359,6 @@ public class VoluntarioServiceImpl implements VoluntarioService {
                 ? null
                 : estado.trim().toUpperCase(Locale.ROOT);
         return voluntarioRepository.buscarVoluntarios(patron, estadoNormalizado, diaSemana, habilidadId, pageable);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<HistorialUnificadoResponseDTO> obtenerHistorialUnificado(
-            Integer idVoluntario, LocalDate desde, LocalDate hasta) {
-        obtenerVoluntarioPorId(idVoluntario);
-        List<HistorialUnificadoResponseDTO> historial = new ArrayList<>();
-        return historial;
     }
 
     private void normalizarYValidarDatos(Voluntario v) {

@@ -22,7 +22,7 @@
       <div v-if="cargando" class="modal-mensaje">Cargando voluntarios programados para el día...</div>
 
       <div v-else-if="filas.length === 0" class="modal-mensaje">
-        No hay voluntarios activos programados en el horario para esta fecha.
+        No hay voluntarios programados en el horario para esta fecha dentro de su periodo de participación.
       </div>
 
       <div v-else class="tabla-asistencia-contenedor">
@@ -40,6 +40,9 @@
             <tr v-for="(fila, idx) in filas" :key="`${fila.idVoluntario}-${fila.idHorario}`">
               <td>
                 <strong>{{ fila.nombreVoluntario }} {{ fila.apellidoVoluntario }}</strong>
+                <small v-if="fila.fechaConclusion" class="vol-salida-tag">
+                  Salida: {{ formatearFecha(fila.fechaConclusion) }}
+                </small>
               </td>
               <td>
                 <span>{{ recortarHora(fila.horaInicioProgramada) }} &ndash; {{ recortarHora(fila.horaFinProgramada) }}</span>
@@ -205,6 +208,7 @@ const cargarAsistenciaDia = async () => {
       idVoluntario: item.idVoluntario,
       nombreVoluntario: item.nombreVoluntario || '',
       apellidoVoluntario: item.apellidoVoluntario || '',
+      fechaConclusion: item.fechaConclusion || null,
       idHorario: item.idHorario,
       horaInicioProgramada: item.horaInicioProgramada || item.horaInicio || '',
       horaFinProgramada: item.horaFinProgramada || item.horaFin || '',
@@ -356,6 +360,13 @@ const cerrar = () => {
   flex-wrap: wrap;
   gap: 10px;
   font-size: 13px;
+  color: var(--texto-suave);
+}
+
+.vol-salida-tag {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
   color: var(--texto-suave);
 }
 

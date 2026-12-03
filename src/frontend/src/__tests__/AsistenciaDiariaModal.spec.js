@@ -35,6 +35,7 @@ const VOLUNTARIOS_DIA = [
     idVoluntario: 2,
     nombreVoluntario: 'Luis',
     apellidoVoluntario: 'Rojas',
+    fechaConclusion: '2026-11-28',
     idHorario: 11,
     horaInicioProgramada: '14:00:00',
     horaFinProgramada: '17:00:00',
@@ -64,7 +65,7 @@ describe('AsistenciaDiariaModal', () => {
     expect(wrapper.find('.modal-overlay').exists()).toBe(false)
   })
 
-  it('carga los voluntarios del dia y guarda borrador con finalizar=false', async () => {
+  it('carga los voluntarios del dia incluyendo quienes tienen fecha de salida hasta ese dia inclusive y guarda borrador con finalizar=false', async () => {
     asistenciaService.obtenerPorDia.mockResolvedValue(VOLUNTARIOS_DIA)
     asistenciaService.guardarDiaria.mockResolvedValue([])
 
@@ -76,6 +77,7 @@ describe('AsistenciaDiariaModal', () => {
     expect(asistenciaService.obtenerPorDia).toHaveBeenCalledWith('2026-11-28')
     expect(wrapper.text()).toContain('Ana Quispe')
     expect(wrapper.text()).toContain('Luis Rojas')
+    expect(wrapper.text()).toContain('Salida: 28/11/2026')
 
     const selects = wrapper.findAll('select')
     expect(selects[0].findAll('option').map((o) => o.element.value)).toEqual([

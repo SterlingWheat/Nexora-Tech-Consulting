@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 
@@ -24,6 +25,8 @@ public class HorarioResponseDTO {
     private LocalTime horaInicio;
     private LocalTime horaFin;
     private Boolean activo;
+    private LocalDate fechaInicioVigencia;
+    private LocalDate fechaFinVigencia;
     private String observaciones;
     private LocalDateTime fechaCreacion;
     private LocalDateTime fechaModificacion;

@@ -57,6 +57,7 @@ async function montar(voluntario, rol = 'ADMINISTRADOR', opciones = {}) {
         horaInicio: '09:30:00',
         horaFin: '12:00:00',
         activo: true,
+        fechaInicioVigencia: '2026-11-01',
         fechaFinVigencia: null,
         observaciones: 'Turno sabatino'
       }
@@ -98,11 +99,12 @@ describe('HorariosVoluntarioView', () => {
     vi.clearAllMocks()
   })
 
-  it('muestra horarios e historial de asistencia para un voluntario activo', async () => {
+  it('muestra horarios con fecha de inicio de vigencia e historial de asistencia para un voluntario activo', async () => {
     const wrapper = await montar({
       idVoluntario: 1,
       nombre: 'Ana',
       apellido: 'Quispe',
+      fechaIngreso: '2026-11-01',
       estado: 'ACTIVO',
       activo: true
     })
@@ -110,16 +112,20 @@ describe('HorariosVoluntarioView', () => {
     expect(wrapper.text()).toContain('Ana Quispe')
     expect(wrapper.text()).toContain('09:30')
     expect(wrapper.text()).toContain('12:00')
+    expect(wrapper.text()).toContain('Inicio:')
+    expect(wrapper.text()).toContain('01/11/2026')
+    expect(wrapper.text()).toContain('Vigente')
     expect(wrapper.text()).toContain('Presente')
     expect(wrapper.find('.horv-boton-nuevo').exists()).toBe(true)
   })
 
-  it('diferencia horarios historicos en gris y oculta boton editar cuando la asistencia esta finalizada', async () => {
+  it('muestra inicio y fin de cada dia en horarios finalizados como solo historial sin acciones y oculta editar en asistencias finalizadas', async () => {
     const wrapper = await montar(
       {
         idVoluntario: 1,
         nombre: 'Ana',
         apellido: 'Quispe',
+        fechaIngreso: '2026-11-01',
         estado: 'ACTIVO',
         activo: true
       },
@@ -133,6 +139,18 @@ describe('HorariosVoluntarioView', () => {
             horaInicio: '08:00:00',
             horaFin: '10:00:00',
             activo: false,
+            fechaInicioVigencia: '2026-01-15',
+            fechaFinVigencia: '2026-06-30',
+            observaciones: 'Ciclo anterior'
+          },
+          {
+            idHorario: 9,
+            idVoluntario: 1,
+            diaSemana: 'MIERCOLES',
+            horaInicio: '08:00:00',
+            horaFin: '10:00:00',
+            activo: false,
+            fechaInicioVigencia: '2026-01-15',
             fechaFinVigencia: '2026-06-30',
             observaciones: 'Ciclo anterior'
           },
@@ -143,6 +161,7 @@ describe('HorariosVoluntarioView', () => {
             horaInicio: '09:30:00',
             horaFin: '12:00:00',
             activo: true,
+            fechaInicioVigencia: '2026-11-01',
             fechaFinVigencia: null,
             observaciones: 'Ciclo actual'
           }
@@ -165,23 +184,60 @@ describe('HorariosVoluntarioView', () => {
       }
     )
 
-    expect(wrapper.find('tr.fila-historica').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Anterior (hasta 30/06/2026)')
-    expect(wrapper.find('.horv-texto-finalizado').text()).toBe('Finalizada')
+    const filasHistoricas = wrapper.findAll('tr.fila-historica')
+    expect(filasHistoricas).toHaveLength(2)
+    expect(filasHistoricas[0].text()).toContain('Lunes')
+    expect(filasHistoricas[0].text()).toContain('15/01/2026')
+    expect(filasHistoricas[0].text()).toContain('30/06/2026')
+    expect(filasHistoricas[0].text()).toContain('Historial (Finalizado)')
+    expect(filasHistoricas[0].text()).toContain('Solo historial')
+    expect(filasHistoricas[0].findAll('button')).toHaveLength(0)
+
+    expect(filasHistoricas[1].text()).toContain('Miércoles')
+    expect(filasHistoricas[1].text()).toContain('15/01/2026')
+    expect(filasHistoricas[1].text()).toContain('30/06/2026')
+    expect(filasHistoricas[1].findAll('button')).toHaveLength(0)
+
+    expect(wrapper.find('.horv-texto-finalizado').text()).toBe('Solo historial')
   })
 
-  it('conserva el historial de asistencia cuando el voluntario esta FINALIZADO y bloquea nuevos horarios', async () => {
-    const wrapper = await montar({
-      idVoluntario: 1,
-      nombre: 'Ana',
-      apellido: 'Quispe',
-      estado: 'FINALIZADO',
-      activo: false
-    })
+  it('conserva el historial de asistencia cuando el voluntario esta FINALIZADO, muestra el periodo completo y bloquea acciones sobre horarios', async () => {
+    const wrapper = await montar(
+      {
+        idVoluntario: 1,
+        nombre: 'Ana',
+        apellido: 'Quispe',
+        fechaIngreso: '2026-03-01',
+        fechaConclusion: '2026-11-25',
+        estado: 'FINALIZADO',
+        activo: false
+      },
+      'ADMINISTRADOR',
+      {
+        horarios: [
+          {
+            idHorario: 10,
+            idVoluntario: 1,
+            diaSemana: 'SABADO',
+            horaInicio: '09:30:00',
+            horaFin: '12:00:00',
+            activo: false,
+            fechaInicioVigencia: '2026-03-01',
+            fechaFinVigencia: '2026-11-25',
+            observaciones: 'Turno sabatino'
+          }
+        ]
+      }
+    )
 
     expect(wrapper.text()).toContain('FINALIZADO')
+    expect(wrapper.text()).toContain('01/03/2026')
+    expect(wrapper.text()).toContain('25/11/2026')
+    expect(wrapper.text()).toContain('Historial (Finalizado)')
+    expect(wrapper.text()).toContain('Solo historial')
     expect(wrapper.text()).toContain('Presente')
     expect(wrapper.find('.horv-boton-nuevo').exists()).toBe(false)
+    expect(wrapper.find('tbody tr td.horv-acciones button').exists()).toBe(false)
   })
 
   it('aplica filtros de fecha desde y hasta en el historial de asistencia', async () => {
