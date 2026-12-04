@@ -2,7 +2,6 @@
   <div class="filtros-contenedor">
     <h3>Filtrar Tareas</h3>
     <form @submit.prevent="aplicarFiltros" class="filtros-grid">
-      
       <div class="filtro-campo">
         <label for="estado">Estado</label>
         <select id="estado" v-model="filtros.estado">
@@ -86,7 +85,7 @@ const aplicarFiltros = () => {
   if (filtros.idResponsable) payload.idResponsable = filtros.idResponsable
   if (filtros.fechaInicio) payload.fechaInicio = filtros.fechaInicio
   if (filtros.fechaFin) payload.fechaFin = filtros.fechaFin
-  
+
   emit('filtrar', payload)
 }
 
@@ -103,36 +102,50 @@ const limpiarFiltros = () => {
   border-radius: 20px;
   border: 1px solid var(--crema);
   margin-bottom: 24px;
+  box-sizing: border-box;
 }
+
 .filtros-contenedor h3 {
   margin-top: 0;
+  margin-bottom: 16px;
   color: var(--texto);
   font-family: "DM Serif Display", serif;
   font-size: 20px;
   font-weight: 400;
 }
+
 .filtros-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 18px 20px;
   align-items: end;
 }
+
 .filtro-campo {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
+
 .filtro-campo label {
   font-size: 11px;
   font-weight: 700;
   color: var(--texto-suave);
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+
 .filtro-campo select,
 .filtro-campo input {
+  box-sizing: border-box;
   width: 100%;
-  padding: 10px 12px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 12px;
   border: 1px solid var(--crema);
   border-radius: 10px;
   background: var(--crema-claro);
@@ -141,14 +154,19 @@ const limpiarFiltros = () => {
   font-family: inherit;
   outline: none;
 }
+
 .filtro-campo select:focus,
 .filtro-campo input:focus {
   border-color: var(--salvia);
 }
+
 .filtros-acciones {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
+
 .btn-aplicar {
   padding: 10px 16px;
   background: var(--verde-oscuro);
@@ -158,11 +176,14 @@ const limpiarFiltros = () => {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  flex: 1;
+  white-space: nowrap;
+  flex: 1 1 auto;
 }
+
 .btn-aplicar:hover {
   background: var(--salvia);
 }
+
 .btn-limpiar {
   padding: 10px 16px;
   background: transparent;
@@ -171,8 +192,9 @@ const limpiarFiltros = () => {
   border-radius: 10px;
   font-size: 13px;
   cursor: pointer;
-  flex: 1;
+  white-space: nowrap;
 }
+
 .btn-limpiar:hover {
   background: var(--crema);
 }

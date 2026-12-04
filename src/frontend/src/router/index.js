@@ -91,7 +91,7 @@ const routes = [
     path: '/voluntarios',
     name: 'voluntarios',
     component: VoluntariosView,
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, roles: ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'] }
   },
   {
     path: '/voluntarios/nuevo',

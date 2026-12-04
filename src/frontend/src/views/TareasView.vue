@@ -203,12 +203,13 @@ const tareaSeleccionada = ref(null)
 
 const cargarDependencias = async () => {
   try {
-    const [cats, vols] = await Promise.all([
-      tareaService.obtenerCategorias(),
-      voluntarioService.obtenerVoluntarios()
-    ])
+    const cats = await tareaService.obtenerCategorias()
     categorias.value = cats
-    voluntarios.value = vols
+    if (['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'].includes(authStore.rol)) {
+      voluntarios.value = await voluntarioService.obtenerVoluntarios()
+    } else {
+      voluntarios.value = []
+    }
   } catch (err) {
     console.error('Error al cargar dependencias:', err)
   }
@@ -228,6 +229,8 @@ const cargarTareas = async (page = 0) => {
     cargando.value = false
   }
 }
+
+
 
 onMounted(async () => {
   await cargarDependencias()

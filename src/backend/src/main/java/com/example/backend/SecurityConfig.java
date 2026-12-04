@@ -54,7 +54,7 @@ public class SecurityConfig {
 
                         // RF-44 (KAN-49): panel administrativo, solo para Administrador
                         .requestMatchers("/api/dashboard/**").hasRole("ADMINISTRADOR")
-                        
+
                         // HU1: Auditoría del sistema (Solo Administrador)
                         .requestMatchers("/api/auditoria/**").hasRole("ADMINISTRADOR")
 
@@ -63,13 +63,13 @@ public class SecurityConfig {
 
                         // HU2: Visor de logs operativos (Solo personal de TI)
                         .requestMatchers("/api/logs/**").hasRole("TI")
-                        
+
                         // Perfil
                         .requestMatchers("/api/perfil/me").authenticated()
-                        
+
                         // Gestión de Usuarios
                         .requestMatchers("/api/usuarios/**").hasRole("ADMINISTRADOR")
-                        
+
                         // Gestión de Tareas
                         .requestMatchers(HttpMethod.GET, "/api/tareas/**")
                             .hasAnyRole("ADMINISTRADOR", "TI", "GESTOR_TAREAS", "VOLUNTARIO")
@@ -80,8 +80,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/tareas/**")
                             .hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers("/api/tareas/**").denyAll()
-                        
-                        // Gestión de Turnos 
+
+                        // Gestión de Turnos
                         .requestMatchers(HttpMethod.POST, "/api/turnos/**").hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers(HttpMethod.PUT, "/api/turnos/**").hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers(HttpMethod.DELETE, "/api/turnos/**").hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
@@ -91,7 +91,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/turnos/calendario")
                             .hasAnyRole("ADMINISTRADOR", "GESTOR_TAREAS")
                         .requestMatchers(HttpMethod.GET, "/api/turnos/**").authenticated()
-                        
+
                         // RF-23: calendario de disponibilidad
                         .requestMatchers(HttpMethod.GET, "/api/disponibilidad/calendario")
                             .hasAnyRole("ADMINISTRADOR", "TI", "GESTOR_TAREAS")
@@ -131,11 +131,12 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource(
-            @Value("${app.cors.allowed-origins:*}") List<String> allowedOrigins) {
+            @Value("${app.cors.allowed-origins:http://localhost:*,http://127.0.0.1:*}") List<String> allowedOrigins) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(allowedOrigins);
+        configuration.setAllowedOriginPatterns(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
+        configuration.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
         configuration.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

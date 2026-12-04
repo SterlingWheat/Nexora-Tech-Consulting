@@ -18,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -49,6 +50,7 @@ public class VoluntarioGestionController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'GESTOR_TAREAS', 'TI')")
     public ResponseEntity<VoluntarioResponseDTO> registrarVoluntario(@Valid @RequestBody VoluntarioRequestDTO request) {
         Voluntario guardado = voluntarioService.registrarVoluntario(
                 mapearAEntidadParaRegistro(request),
@@ -60,6 +62,7 @@ public class VoluntarioGestionController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'GESTOR_TAREAS', 'TI', 'VOLUNTARIO')")
     public ResponseEntity<VoluntarioResponseDTO> actualizarVoluntario(
             @PathVariable Integer id,
             @Valid @RequestBody VoluntarioRequestDTO request,
@@ -72,6 +75,7 @@ public class VoluntarioGestionController {
     }
 
     @PatchMapping("/{id}/estado")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'TI')")
     public ResponseEntity<VoluntarioResponseDTO> cambiarEstadoVoluntario(
             @PathVariable Integer id,
             @Valid @RequestBody CambioEstadoVoluntarioRequestDTO request) {
@@ -83,6 +87,7 @@ public class VoluntarioGestionController {
     }
 
     @PostMapping("/{id}/habilitar-acceso")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'GESTOR_TAREAS', 'TI')")
     public ResponseEntity<VoluntarioResponseDTO> habilitarAcceso(
             @PathVariable Integer id,
             @Valid @RequestBody HabilitarAccesoRequestDTO request) {
@@ -91,6 +96,7 @@ public class VoluntarioGestionController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'GESTOR_TAREAS', 'TI')")
     public ResponseEntity<List<VoluntarioResponseDTO>> listarVoluntarios() {
         List<VoluntarioResponseDTO> voluntarios = voluntarioService.listarVoluntarios().stream()
                 .map(this::mapearADTO)
@@ -99,6 +105,7 @@ public class VoluntarioGestionController {
     }
 
     @GetMapping("/filtrar")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'GESTOR_TAREAS', 'TI')")
     public ResponseEntity<Page<VoluntarioResponseDTO>> filtrarVoluntarios(
             @RequestParam(required = false) String texto,
             @RequestParam(required = false) String estado,
@@ -123,12 +130,14 @@ public class VoluntarioGestionController {
     }
 
     @GetMapping("/{id}/detalle")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'GESTOR_TAREAS', 'TI', 'VOLUNTARIO')")
     public ResponseEntity<VoluntarioResponseDTO> obtenerVoluntario(@PathVariable Integer id, Authentication authentication) {
         verificarPermiso(id, authentication);
         return ResponseEntity.ok(mapearADTO(voluntarioService.obtenerVoluntarioPorId(id)));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR', 'ADMIN', 'GESTOR_TAREAS', 'TI', 'VOLUNTARIO')")
     public ResponseEntity<?> obtenerPerfilUsuarioDelVoluntario(@PathVariable Integer id, Authentication authentication) {
         Optional<Usuario> usuarioOpt = usuarioRepository.findById(id);
 

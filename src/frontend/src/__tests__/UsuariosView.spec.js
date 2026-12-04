@@ -1,124 +1,189 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import UsuariosView from '../views/UsuariosView.vue'
-
-const { listar, crear, actualizar, desactivar, activar } = vi.hoisted(() => ({
-  listar: vi.fn(),
-  crear: vi.fn(),
-  actualizar: vi.fn(),
-  desactivar: vi.fn(),
-  activar: vi.fn()
-}))
+import { usuarioService } from '../services/usuarioService'
 
 vi.mock('../services/usuarioService', () => ({
-  usuarioService: { listar, crear, actualizar, desactivar, activar }
+  usuarioService: {
+    listar: vi.fn(),
+    crear: vi.fn(),
+    actualizar: vi.fn(),
+    desactivar: vi.fn(),
+    activar: vi.fn()
+  }
 }))
 
-const usuario = {
-  idUsuario: 7,
-  nombre: 'Ana Voluntaria',
-  email: 'ana@example.com',
-  rol: 'VOLUNTARIO',
-  activo: true
-}
-
-const usuarioInactivo = {
-  idUsuario: 8,
-  nombre: 'Luis Inactivo',
-  email: 'luis@example.com',
-  rol: 'VOLUNTARIO',
-  activo: false
-}
-
-const montarVista = async () => {
-  const router = createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: '/usuarios', component: UsuariosView },
-      { path: '/usuarios/:id/perfil', component: { template: '<div />' } }
-    ]
-  })
-  await router.push('/usuarios')
-  await router.isReady()
-  const wrapper = mount(UsuariosView, {
-    global: { plugins: [createPinia(), router] }
-  })
-  await flushPromises()
-  return wrapper
-}
-
 describe('UsuariosView', () => {
-  beforeEach(() => {
+  let router
+
+  beforeEach(async () => {
     vi.clearAllMocks()
-    listar.mockResolvedValue([usuario, usuarioInactivo])
-    crear.mockResolvedValue(usuario)
-    actualizar.mockResolvedValue(usuario)
-    desactivar.mockResolvedValue('Usuario desactivado correctamente.')
-    activar.mockResolvedValue('Usuario activado correctamente.')
-    
-    // Mockear window.confirm para las pruebas
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/usuarios', component: UsuariosView },
+        { path: '/usuarios/:id/perfil', component: { template: '<div />' } }
+      ]
+    })
+    await router.push('/usuarios')
+    await router.isReady()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('permite crear una cuenta con rol y credenciales', async () => {
-    const wrapper = await montarVista()
-    await wrapper.get('button').trigger('click')
+    usuarioService.listar.mockResolvedValue([])
+    usuarioService.crear.mockResolvedValue({
+      idUsuario: 9,
+      nombre: 'Luis Gestor',
+      email: 'luis@example.com',
+      rol: 'GESTOR_TAREAS',
+      activo: true
+    })
 
-    const inputs = wrapper.findAll('.usuarios-formulario input')
-    await inputs[0].setValue('Luis Voluntario')
-    await inputs[1].setValue('luis@example.com')
-    await inputs[2].setValue('password-seguro')
-    await wrapper.get('.usuarios-formulario select').setValue('VOLUNTARIO')
-
-    await wrapper.get('.usuarios-formulario').trigger('submit')
+    const wrapper = mount(UsuariosView, {
+      global: { plugins: [router] }
+    })
     await flushPromises()
 
-    expect(crear).toHaveBeenCalledWith({
-      nombre: 'Luis Voluntario',
+    await wrapper.find('button.usuarios-boton').trigger('click')
+    const inputs = wrapper.findAll('form input')
+    await inputs[0].setValue('Luis Gestor')
+    await inputs[1].setValue('luis@example.com')
+    await inputs[2].setValue('password-seguro')
+    await wrapper.find('form select').setValue('GESTOR_TAREAS')
+
+    usuarioService.listar.mockResolvedValue([
+      {
+        idUsuario: 9,
+        nombre: 'Luis Gestor',
+        email: 'luis@example.com',
+        rol: 'GESTOR_TAREAS',
+        activo: true
+      }
+    ])
+
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(usuarioService.crear).toHaveBeenCalledWith({
+      nombre: 'Luis Gestor',
       email: 'luis@example.com',
-      rol: 'VOLUNTARIO',
-      password: 'password-seguro'
+      password: 'password-seguro',
+      rol: 'GESTOR_TAREAS'
     })
-    expect(listar).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Luis Gestor')
   })
 
   it('permite editar una cuenta y filtrar por rol y estado', async () => {
-    const wrapper = await montarVista()
-    await wrapper.get('.usuarios-enlace').trigger('click')
+    usuarioService.listar
+      .mockResolvedValueOnce([
+        {
+          idUsuario: 7,
+          nombre: 'Ana',
+          email: 'ana@example.com',
+          rol: 'GESTOR_TAREAS',
+          activo: true
+        }
+      ])
+      .mockResolvedValueOnce([
+        {
+          idUsuario: 7,
+          nombre: 'Ana Actualizada',
+          email: 'ana@example.com',
+          rol: 'GESTOR_TAREAS',
+          activo: true
+        }
+      ])
+      .mockResolvedValueOnce([])
 
-    const inputs = wrapper.findAll('.usuarios-formulario input')
-    await inputs[0].setValue('Ana Actualizada')
-    await wrapper.get('.usuarios-formulario').trigger('submit')
-    await flushPromises()
-
-    expect(actualizar).toHaveBeenCalledWith(7, {
+    usuarioService.actualizar.mockResolvedValue({
+      idUsuario: 7,
       nombre: 'Ana Actualizada',
       email: 'ana@example.com',
-      rol: 'VOLUNTARIO'
+      rol: 'GESTOR_TAREAS',
+      activo: true
     })
 
-    const filtros = wrapper.findAll('.usuarios-filtros select')
-    await filtros[0].setValue('VOLUNTARIO')
-    await filtros[1].setValue('false')
-    await filtros[1].trigger('change')
+    const wrapper = mount(UsuariosView, {
+      global: { plugins: [router] }
+    })
     await flushPromises()
 
-    expect(listar).toHaveBeenLastCalledWith({ rol: 'VOLUNTARIO', activo: 'false' })
+    await wrapper.find('tbody button.usuarios-enlace').trigger('click')
+    const inputs = wrapper.findAll('form input')
+    await inputs[0].setValue('Ana Actualizada')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(usuarioService.actualizar).toHaveBeenCalledWith(7, {
+      nombre: 'Ana Actualizada',
+      email: 'ana@example.com',
+      rol: 'GESTOR_TAREAS'
+    })
+    expect(wrapper.text()).toContain('Ana Actualizada')
+
+    const filtrosSelects = wrapper.findAll('.usuarios-filtros select')
+    await filtrosSelects[0].setValue('GESTOR_TAREAS')
+    await filtrosSelects[1].setValue('false')
+    await flushPromises()
+
+    expect(usuarioService.listar).toHaveBeenLastCalledWith({
+      rol: 'GESTOR_TAREAS',
+      activo: 'false'
+    })
   })
 
   it('permite desactivar y activar usuarios', async () => {
-    const wrapper = await montarVista()
-    const botonesDesactivar = wrapper.findAll('.usuarios-enlace.peligro')
-    const botonesActivar = wrapper.findAll('button').filter(w => w.text() === 'Activar')
+    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true))
+    usuarioService.listar
+      .mockResolvedValueOnce([
+        {
+          idUsuario: 7,
+          nombre: 'Ana',
+          email: 'ana@example.com',
+          rol: 'GESTOR_TAREAS',
+          activo: true
+        }
+      ])
+      .mockResolvedValueOnce([
+        {
+          idUsuario: 7,
+          nombre: 'Ana',
+          email: 'ana@example.com',
+          rol: 'GESTOR_TAREAS',
+          activo: false
+        }
+      ])
+      .mockResolvedValueOnce([
+        {
+          idUsuario: 7,
+          nombre: 'Ana',
+          email: 'ana@example.com',
+          rol: 'GESTOR_TAREAS',
+          activo: true
+        }
+      ])
+    usuarioService.desactivar.mockResolvedValue()
+    usuarioService.activar.mockResolvedValue()
 
-    await botonesDesactivar[0].trigger('click')
+    const wrapper = mount(UsuariosView, {
+      global: { plugins: [router] }
+    })
     await flushPromises()
-    expect(desactivar).toHaveBeenCalledWith(7)
 
-    await botonesActivar[0].trigger('click')
+    await wrapper.find('button.peligro').trigger('click')
     await flushPromises()
-    expect(activar).toHaveBeenCalledWith(8)
+    expect(usuarioService.desactivar).toHaveBeenCalledWith(7)
+    expect(wrapper.text()).toContain('Inactivo')
+
+    const activarBtn = wrapper.findAll('tbody button.usuarios-enlace').find((b) => b.text().includes('Activar'))
+    await activarBtn.trigger('click')
+    await flushPromises()
+    expect(usuarioService.activar).toHaveBeenCalledWith(7)
+    expect(wrapper.text()).toContain('Activo')
   })
 })

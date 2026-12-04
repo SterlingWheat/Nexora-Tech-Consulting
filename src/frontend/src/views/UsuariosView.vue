@@ -3,7 +3,7 @@
     <div class="usuarios-contenedor">
       <span class="usuarios-etiqueta">ADMINISTRACIÓN</span>
       <h1>Usuarios del sistema</h1>
-      <p>Crea y administra las cuentas, roles y estados de acceso.</p>
+      <p>Crea y administra las cuentas, roles y estados de acceso (el registro de voluntarios se realiza desde Gestión de Voluntarios).</p>
 
       <button v-if="!formularioVisible" class="usuarios-boton" @click="iniciarCreacion">
         Crear usuario
@@ -33,7 +33,7 @@
           Rol
           <select v-model="formulario.rol" required>
             <option disabled value="">Selecciona un rol</option>
-            <option v-for="rol in roles" :key="rol.valor" :value="rol.valor">
+            <option v-for="rol in rolesFormulario" :key="rol.valor" :value="rol.valor">
               {{ rol.etiqueta }}
             </option>
           </select>
@@ -56,7 +56,7 @@
           Filtrar por rol
           <select v-model="filtros.rol" @change="cargarUsuarios">
             <option value="">Todos los roles</option>
-            <option v-for="rol in roles" :key="rol.valor" :value="rol.valor">
+            <option v-for="rol in todosLosRolesFiltro" :key="rol.valor" :value="rol.valor">
               {{ rol.etiqueta }}
             </option>
           </select>
@@ -95,7 +95,6 @@
                 >
                   Desactivar
                 </button>
-                <!-- Solución Error 2: Botón para volver a activar al usuario -->
                 <button
                   v-else
                   class="usuarios-enlace"
@@ -116,14 +115,18 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { usuarioService } from '../services/usuarioService'
 
-const roles = [
+const rolesFormulario = [
   { valor: 'ADMINISTRADOR', etiqueta: 'Administrador' },
   { valor: 'TI', etiqueta: 'TI' },
-  { valor: 'GESTOR_TAREAS', etiqueta: 'Gestor de Tareas' },
+  { valor: 'GESTOR_TAREAS', etiqueta: 'Gestor de Tareas' }
+]
+
+const todosLosRolesFiltro = [
+  ...rolesFormulario,
   { valor: 'VOLUNTARIO', etiqueta: 'Voluntario' }
 ]
 
@@ -138,7 +141,7 @@ const usuarioEditando = ref(null)
 const filtros = reactive({ rol: '', activo: '' })
 const formulario = reactive({ nombre: '', email: '', password: '', rol: '' })
 
-const rolLegible = (rol) => roles.find((opcion) => opcion.valor === rol)?.etiqueta || rol
+const rolLegible = (rol) => todosLosRolesFiltro.find((opcion) => opcion.valor === rol)?.etiqueta || rol
 
 const cargarUsuarios = async () => {
   cargando.value = true
@@ -171,7 +174,7 @@ const iniciarEdicion = (usuario) => {
   usuarioEditando.value = usuario
   formulario.nombre = usuario.nombre
   formulario.email = usuario.email
-  formulario.rol = usuario.rol
+  formulario.rol = usuario.rol === 'VOLUNTARIO' ? '' : usuario.rol
   formularioVisible.value = true
   error.value = ''
 }
@@ -184,6 +187,11 @@ const cancelarFormulario = () => {
 }
 
 const guardarUsuario = async () => {
+  if (formulario.rol === 'VOLUNTARIO') {
+    error.value = 'El registro y gestión de voluntarios debe realizarse desde el módulo de Gestión de Voluntarios.'
+    return
+  }
+
   guardando.value = true
   error.value = ''
 
@@ -223,7 +231,6 @@ const desactivarUsuario = async (usuario) => {
   }
 }
 
-// Solución Error 2: Función para reactivar cuentas previamente desactivadas
 const activarUsuario = async (usuario) => {
   if (!window.confirm(`¿Volver a activar la cuenta de ${usuario.nombre}?`)) return
   error.value = ''

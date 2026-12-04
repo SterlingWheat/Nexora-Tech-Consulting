@@ -3,21 +3,23 @@ package com.example.backend.controller;
 import com.example.backend.model.RolEntity;
 import com.example.backend.model.Usuario;
 import com.example.backend.notification.AccountEmailNotificationEvent;
-import org.springframework.context.ApplicationEventPublisher;
 import com.example.backend.repository.RolRepository;
 import com.example.backend.repository.UsuarioRepository;
 import com.example.backend.repository.VoluntarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,7 +46,7 @@ class UsuarioControllerTest {
         voluntarioRepository = mock(VoluntarioRepository.class);
         eventPublisher = mock(ApplicationEventPublisher.class);
 
-        when(rolRepository.findByNombre(anyString())).thenAnswer(inv -> 
+        when(rolRepository.findByNombre(anyString())).thenAnswer(inv ->
                 Optional.of(new RolEntity(1, inv.getArgument(0))));
 
         mockMvc = standaloneSetup(new UsuarioController(
@@ -64,7 +66,7 @@ class UsuarioControllerTest {
                                   "nombre":"Persona",
                                   "email":"persona@example.com",
                                   "password":"password-seguro",
-                                  "rol":"VOLUNTARIO"
+                                  "rol":"GESTOR_TAREAS"
                                 }
                                 """))
                 .andExpect(status().isOk())
@@ -72,7 +74,7 @@ class UsuarioControllerTest {
                         {
                           "nombre":"Persona",
                           "email":"persona@example.com",
-                          "rol":"VOLUNTARIO",
+                          "rol":"GESTOR_TAREAS",
                           "activo":true
                         }
                         """))
@@ -89,6 +91,24 @@ class UsuarioControllerTest {
     }
 
     @Test
+    void post_conRolVoluntario_devuelve400BadRequest() throws Exception {
+        mockMvc.perform(post("/api/usuarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "nombre":"Persona",
+                                  "email":"persona@example.com",
+                                  "password":"password-seguro",
+                                  "rol":"VOLUNTARIO"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Gestión de Voluntarios")));
+
+        verify(usuarioRepository, never()).save(any(Usuario.class));
+    }
+
+    @Test
     void impideCrearUnaCuentaConCorreoYaRegistradoSinImportarMayusculas() throws Exception {
         when(usuarioRepository.existsByEmailIgnoreCase("persona@example.com")).thenReturn(true);
 
@@ -99,7 +119,7 @@ class UsuarioControllerTest {
                                   "nombre":"Otra Persona",
                                   "email":"Persona@Example.com",
                                   "password":"password-seguro",
-                                  "rol":"VOLUNTARIO"
+                                  "rol":"GESTOR_TAREAS"
                                 }
                                 """))
                 .andExpect(status().isConflict())
@@ -113,7 +133,7 @@ class UsuarioControllerTest {
                 .nombre("Nombre anterior")
                 .email("anterior@example.com")
                 .password("{bcrypt}hash")
-                .rol(new RolEntity(4, "VOLUNTARIO"))
+                .rol(new RolEntity(3, "GESTOR_TAREAS"))
                 .estado("ACTIVO")
                 .build();
 
@@ -143,10 +163,27 @@ class UsuarioControllerTest {
                         }
                         """))
                 .andExpect(content().string(org.hamcrest.Matchers.not(
-                                org.hamcrest.Matchers.containsString("password"))));
+                        org.hamcrest.Matchers.containsString("password"))));
 
         org.junit.jupiter.api.Assertions.assertEquals("{bcrypt}hash", usuario.getPassword());
         verify(usuarioRepository).save(usuario);
+    }
+
+    @Test
+    void put_conRolVoluntario_devuelve400BadRequest() throws Exception {
+        mockMvc.perform(put("/api/usuarios/7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "nombre":"Persona",
+                                  "email":"persona@example.com",
+                                  "rol":"VOLUNTARIO"
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Gestión de Voluntarios")));
+
+        verify(usuarioRepository, never()).save(any(Usuario.class));
     }
 
     @Test
@@ -156,7 +193,7 @@ class UsuarioControllerTest {
                 .nombre("Persona")
                 .email("persona@example.com")
                 .password("{bcrypt}hash")
-                .rol(new RolEntity(4, "VOLUNTARIO"))
+                .rol(new RolEntity(3, "GESTOR_TAREAS"))
                 .estado("ACTIVO")
                 .build();
 
@@ -170,7 +207,7 @@ class UsuarioControllerTest {
                                 {
                                   "nombre":"Persona",
                                   "email":"ocupado@example.com",
-                                  "rol":"VOLUNTARIO"
+                                  "rol":"GESTOR_TAREAS"
                                 }
                                 """))
                 .andExpect(status().isConflict())
@@ -184,7 +221,7 @@ class UsuarioControllerTest {
                 .nombre("Ana")
                 .email("ana@example.com")
                 .password("{bcrypt}hash")
-                .rol(new RolEntity(4, "VOLUNTARIO"))
+                .rol(new RolEntity(3, "GESTOR_TAREAS"))
                 .estado("ACTIVO")
                 .build();
 
@@ -193,20 +230,20 @@ class UsuarioControllerTest {
                 .nombre("Luis")
                 .email("luis@example.com")
                 .password("{bcrypt}hash")
-                .rol(new RolEntity(4, "VOLUNTARIO"))
+                .rol(new RolEntity(3, "GESTOR_TAREAS"))
                 .estado("INACTIVO")
                 .build();
 
-        when(usuarioRepository.findAll()).thenReturn(java.util.List.of(activo, inactivo));
+        when(usuarioRepository.findAll()).thenReturn(List.of(activo, inactivo));
 
-        mockMvc.perform(get("/api/usuarios").param("rol", "VOLUNTARIO").param("activo", "false"))
+        mockMvc.perform(get("/api/usuarios").param("rol", "GESTOR_TAREAS").param("activo", "false"))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         [{
                           "idUsuario":2,
                           "nombre":"Luis",
                           "email":"luis@example.com",
-                          "rol":"VOLUNTARIO",
+                          "rol":"GESTOR_TAREAS",
                           "activo":false
                         }]
                         """));
@@ -219,7 +256,7 @@ class UsuarioControllerTest {
                 .nombre("Ana")
                 .email("ana@example.com")
                 .password("{bcrypt}hash")
-                .rol(new RolEntity(4, "VOLUNTARIO"))
+                .rol(new RolEntity(3, "GESTOR_TAREAS"))
                 .estado("ACTIVO")
                 .build();
 

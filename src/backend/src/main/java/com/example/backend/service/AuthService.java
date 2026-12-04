@@ -4,7 +4,10 @@ import com.example.backend.dto.LoginRequest;
 import com.example.backend.dto.LoginResponse;
 import com.example.backend.exception.UsuarioInactivoException;
 import com.example.backend.model.Usuario;
+import com.example.backend.model.Voluntario;
 import com.example.backend.repository.UsuarioRepository;
+import com.example.backend.repository.VoluntarioRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -17,6 +20,7 @@ public class AuthService {
 
     private static final String INVALID_CREDENTIALS = "Credenciales inválidas";
     private final UsuarioRepository usuarioRepository;
+    private final VoluntarioRepository voluntarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -24,7 +28,17 @@ public class AuthService {
             UsuarioRepository usuarioRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService) {
+        this(usuarioRepository, null, passwordEncoder, jwtService);
+    }
+
+    @Autowired
+    public AuthService(
+            UsuarioRepository usuarioRepository,
+            VoluntarioRepository voluntarioRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService) {
         this.usuarioRepository = usuarioRepository;
+        this.voluntarioRepository = voluntarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
     }
@@ -49,6 +63,11 @@ public class AuthService {
             throw new UsuarioInactivoException("Usuario Inactivo. Tu cuenta ha sido deshabilitada.");
         }
 
+        if (esVoluntarioFinalizado(usuario)) {
+            throw new UsuarioInactivoException(
+                    "Tu periodo de voluntariado finalizó y tu acceso al sistema está deshabilitado.");
+        }
+
         String nombreRol = (usuario.getRol() != null && usuario.getRol().getNombre() != null)
                 ? usuario.getRol().getNombre().trim().toUpperCase()
                 : "";
@@ -57,7 +76,8 @@ public class AuthService {
                 && "MOVIL".equalsIgnoreCase(request.getPlataforma().trim());
 
         if (esMovil && !"VOLUNTARIO".equals(nombreRol)) {
-            throw new BadCredentialsException("Solo usuarios con rol Voluntario pueden acceder a la aplicación móvil.");
+            throw new BadCredentialsException(
+                    "Solo usuarios con rol Voluntario pueden acceder a la aplicación móvil.");
         }
 
         if (!coincidePassword(request.getPassword(), usuario)) {
@@ -66,6 +86,15 @@ public class AuthService {
 
         String token = jwtService.generarToken(usuario.getEmail(), nombreRol);
         return new LoginResponse(token, nombreRol);
+    }
+
+    private boolean esVoluntarioFinalizado(Usuario usuario) {
+        if (voluntarioRepository == null || usuario.getIdUsuario() == null) {
+            return false;
+        }
+        return voluntarioRepository.findByUsuarioIdUsuario(usuario.getIdUsuario())
+                .map(vol -> Voluntario.ESTADO_FINALIZADO.equalsIgnoreCase(vol.getEstado()))
+                .orElse(false);
     }
 
     private boolean coincidePassword(String rawPassword, Usuario usuario) {

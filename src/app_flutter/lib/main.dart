@@ -7,12 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const String _apiBaseUrl = String.fromEnvironment(
   'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:8080/api',
+  defaultValue: 'http://localhost:8080/api',
 );
 
-/// Punto de inyección para pruebas: por defecto usa el cliente real de `http`,
-/// pero las pruebas de widgets pueden reemplazarlo para simular respuestas
-/// del backend sin hacer peticiones de red reales (KAN-35).
 @visibleForTesting
 Future<http.Response> Function(Uri url, {Map<String, String>? headers})
 httpGetOverride = http.get;
@@ -21,7 +18,6 @@ httpGetOverride = http.get;
 Future<http.Response> Function(Uri url, {Map<String, String>? headers})
 httpPatchOverride = http.patch;
 
-// Misma paleta de colores que el sitio web (ver :root en src/frontend/src/App.vue)
 const Color _salvia = Color(0xFFA5AA94);
 const Color _salviaClaro = Color(0xFFC4C9B2);
 const Color _crema = Color(0xFFEFE3D3);
@@ -313,6 +309,7 @@ class _LoginPageState extends State<LoginPage> {
             body: jsonEncode({
               'email': _emailController.text.trim(),
               'password': _passwordController.text,
+              'plataforma': 'MOVIL',
             }),
           )
           .timeout(const Duration(seconds: 15));
@@ -479,7 +476,8 @@ class _VolunteerHomePageState extends State<VolunteerHomePage> {
       appBar: AppBar(
         title: Text(switch (_selectedPage) {
           0 => 'Mis asignaciones',
-          1 => 'Notificaciones',
+          1 => 'Mis horarios',
+          2 => 'Notificaciones',
           _ => 'Mi perfil',
         }),
         actions: [
@@ -499,6 +497,10 @@ class _VolunteerHomePageState extends State<VolunteerHomePage> {
             token: widget.token,
           ),
           if (_selectedPage == 1)
+            VolunteerSchedulesPage(token: widget.token)
+          else
+            const SizedBox.shrink(),
+          if (_selectedPage == 2)
             NotificationsCenterPage(token: widget.token)
           else
             const SizedBox.shrink(),
@@ -520,6 +522,11 @@ class _VolunteerHomePageState extends State<VolunteerHomePage> {
             label: 'Asignaciones',
           ),
           NavigationDestination(
+            icon: Icon(Icons.schedule_outlined),
+            selectedIcon: Icon(Icons.schedule),
+            label: 'Horarios',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.notifications_none),
             selectedIcon: Icon(Icons.notifications),
             label: 'Notificaciones',
@@ -531,6 +538,517 @@ class _VolunteerHomePageState extends State<VolunteerHomePage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class VolunteerSchedulesPage extends StatefulWidget {
+  const VolunteerSchedulesPage({super.key, required this.token});
+
+  final String token;
+
+  @override
+  State<VolunteerSchedulesPage> createState() => _VolunteerSchedulesPageState();
+}
+
+class _VolunteerSchedulesPageState extends State<VolunteerSchedulesPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _vigentes = [];
+List<Map<String, dynamic>> _historial = [];
+  DateTime? _desde;
+  DateTime? _hasta;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _loadSchedules();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  String _toIsoDate(DateTime date) {
+    final y = date.year.toString().padLeft(4, '0');
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  String _formatDateLabel(Object? value) {
+    if (value == null) return '';
+    final raw = value.toString().trim();
+    if (raw.isEmpty) return '';
+    final parts = raw.substring(0, raw.length >= 10 ? 10 : raw.length).split('-');
+    if (parts.length == 3) {
+      return '${parts[2]}/${parts[1]}/${parts[0]}';
+    }
+    return raw;
+  }
+
+  String _formatDayName(Object? day) {
+    return switch (day?.toString().trim().toUpperCase()) {
+      'LUNES' => 'Lunes',
+      'MARTES' => 'Martes',
+      'MIERCOLES' || 'MIÉRCOLES' => 'Miércoles',
+      'JUEVES' => 'Jueves',
+      'VIERNES' => 'Viernes',
+      'SABADO' || 'SÁBADO' => 'Sábado',
+      'DOMINGO' => 'Domingo',
+      _ => day?.toString() ?? 'Día',
+    };
+  }
+
+  String _trimTime(Object? time) {
+    final s = time?.toString().trim() ?? '';
+    if (s.length >= 5) return s.substring(0, 5);
+    return s;
+  }
+
+  Future<void> _loadSchedules() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final params = <String, String>{};
+      if (_desde != null) params['desde'] = _toIsoDate(_desde!);
+      if (_hasta != null) params['hasta'] = _toIsoDate(_hasta!);
+
+      final uri = Uri.parse('$_apiBaseUrl/movil/horarios/me').replace(
+        queryParameters: params.isEmpty ? null : params,
+      );
+
+      final response = await httpGetOverride(
+        uri,
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('No se pudieron cargar tus horarios.');
+      }
+
+      final decoded =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final vigentesRaw = (decoded['vigentes'] as List<dynamic>? ?? const []);
+      final historialRaw = (decoded['historial'] as List<dynamic>? ?? const []);
+
+      if (!mounted) return;
+      setState(() {
+        _vigentes = vigentesRaw.cast<Map<String, dynamic>>();
+        _historial = historialRaw.cast<Map<String, dynamic>>();
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _pickRange() async {
+    final now = DateTime.now();
+    final initialRange = DateTimeRange(
+      start: _desde ?? DateTime(now.year, now.month, 1),
+      end: _hasta ?? now,
+    );
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020, 1, 1),
+      lastDate: DateTime(now.year + 2, 12, 31),
+      initialDateRange: initialRange,
+    );
+    if (picked == null) return;
+    setState(() {
+      _desde = picked.start;
+      _hasta = picked.end;
+    });
+    await _loadSchedules();
+  }
+
+  Future<void> _clearRange() async {
+    setState(() {
+      _desde = null;
+      _hasta = null;
+    });
+    await _loadSchedules();
+  }
+
+  Widget _estadoAsistenciaChip(String estado) {
+    final normalizado = estado.trim().toUpperCase();
+    Color fondo;
+    Color texto;
+    String etiqueta;
+
+    if (normalizado == 'PRESENTE') {
+      fondo = const Color(0xFFE8F2E5);
+      texto = const Color(0xFF50704B);
+      etiqueta = 'Presente';
+    } else if (normalizado == 'FALTA' || normalizado == 'AUSENTE') {
+      fondo = _errorFondo;
+      texto = _errorTexto;
+      etiqueta = normalizado == 'AUSENTE' ? 'Ausente' : 'Falta';
+    } else if (normalizado == 'JUSTIFICADO') {
+      fondo = const Color(0xFFD9E5F2);
+      texto = const Color(0xFF4B6E91);
+      etiqueta = 'Justificado';
+    } else if (normalizado == 'TARDANZA') {
+      fondo = _durazno.withValues(alpha: 0.45);
+      texto = const Color(0xFF8A5A36);
+      etiqueta = 'Tardanza';
+    } else {
+      fondo = _crema;
+      texto = _texto;
+      etiqueta = estado;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: fondo,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        etiqueta,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: texto),
+      ),
+    );
+  }
+
+  Widget _buildVigentesList() {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) {
+      return _buildErrorState();
+    }
+    if (_vigentes.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _loadSchedules,
+        child: ListView(
+          children: const [
+            SizedBox(height: 120),
+            Center(
+              child: Icon(Icons.schedule_outlined, size: 40, color: _verdeOscuro),
+            ),
+            SizedBox(height: 14),
+            Center(
+              child: Text(
+                'No tienes horarios vigentes asignados.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: _textoSuave, fontSize: 14),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadSchedules,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: _vigentes.length,
+        itemBuilder: (context, index) {
+          final item = _vigentes[index];
+          final dia = _formatDayName(item['diaSemana']);
+          final inicio = _trimTime(item['horaInicio']);
+          final fin = _trimTime(item['horaFin']);
+          final inicioVigencia = _formatDateLabel(item['fechaInicioVigencia']);
+          final finVigencia = _formatDateLabel(item['fechaFinVigencia']);
+          final obs = item['observaciones']?.toString().trim() ?? '';
+
+          return Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: _salviaClaro.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.schedule, size: 20, color: _texto),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              dia,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: _texto,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$inicio – $fin',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: _verdeOscuro,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F2E5),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text(
+                          'Vigente',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF50704B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (inicioVigencia.isNotEmpty || finVigencia.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      finVigencia.isNotEmpty
+                          ? 'Vigencia: $inicioVigencia – $finVigencia'
+                          : 'Vigente desde: $inicioVigencia',
+                      style: const TextStyle(fontSize: 12, color: _textoSuave),
+                    ),
+                  ],
+                  if (obs.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      obs,
+                      style: const TextStyle(fontSize: 12, color: _textoSuave),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHistorialList() {
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _pickRange,
+                  icon: const Icon(Icons.date_range, size: 18),
+                  label: Text(
+                    (_desde != null || _hasta != null)
+                        ? '${_desde != null ? _toIsoDate(_desde!) : 'Inicio'} → ${_hasta != null ? _toIsoDate(_hasta!) : 'Hoy'}'
+                        : 'Filtrar por fechas',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              if (_desde != null || _hasta != null) ...[
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Limpiar filtro de fechas',
+                  onPressed: _clearRange,
+                  icon: const Icon(Icons.clear),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+                  ? _buildErrorState()
+                  : _historial.isEmpty
+                      ? RefreshIndicator(
+                          onRefresh: _loadSchedules,
+                          child: ListView(
+                            children: const [
+                              SizedBox(height: 110),
+                              Center(
+                                child: Icon(Icons.history, size: 40, color: _verdeOscuro),
+                              ),
+                              SizedBox(height: 14),
+                              Center(
+                                child: Text(
+                                  'No hay registros en el historial de horarios.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: _textoSuave, fontSize: 14),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _loadSchedules,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: _historial.length,
+                            itemBuilder: (context, index) {
+                              final item = _historial[index];
+                              final fecha = _formatDateLabel(item['fechaAsistencia']);
+                              final dia = _formatDayName(item['diaSemana']);
+                              final progInicio = _trimTime(item['horaInicioProgramada']);
+                              final progFin = _trimTime(item['horaFinProgramada']);
+                              final entrada = _trimTime(item['horaEntrada']);
+                              final salida = _trimTime(item['horaSalida']);
+                              final estado = item['estadoAsistencia']?.toString() ?? 'REGISTRADO';
+                              final obs = item['observaciones']?.toString().trim() ?? '';
+
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '$dia · $fecha',
+                                                  style: const TextStyle(
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: _texto,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  'Programado: $progInicio – $progFin',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: _textoSuave,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          _estadoAsistenciaChip(estado),
+                                        ],
+                                      ),
+                                      if (entrada.isNotEmpty || salida.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          'Marcación: ${entrada.isNotEmpty ? entrada : '—'} / ${salida.isNotEmpty ? salida : '—'}',
+                                          style: const TextStyle(fontSize: 12, color: _textoSuave),
+                                        ),
+                                      ],
+                                      if (obs.isNotEmpty) ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          obs,
+                                          style: const TextStyle(fontSize: 12, color: _textoSuave),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _errorFondo,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _errorTexto.withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, size: 18, color: _errorTexto),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(color: _errorTexto, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _loadSchedules,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Reintentar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Material(
+          color: Colors.white,
+          child: TabBar(
+            controller: _tabController,
+            labelColor: _verdeOscuro,
+            unselectedLabelColor: _textoSuave,
+            indicatorColor: _verdeOscuro,
+            tabs: const [
+              Tab(icon: Icon(Icons.event_available), text: 'Vigentes'),
+              Tab(icon: Icon(Icons.history), text: 'Historial'),
+            ],
+          ),
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildVigentesList(),
+              _buildHistorialList(),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -623,8 +1141,6 @@ class _VolunteerProfilePageState extends State<VolunteerProfilePage> {
           'Authorization': 'Bearer ${widget.token}',
           'Content-Type': 'application/json',
         },
-        // Nombre, apellido y correo no son editables: solo se envía el teléfono
-        // (evita que el voluntario pueda hacerse pasar por otra persona)
         body: jsonEncode({'telefono': _phoneController.text.trim()}),
       );
       if (response.statusCode != 200) {
@@ -698,8 +1214,6 @@ class _VolunteerProfilePageState extends State<VolunteerProfilePage> {
                 children: [
                   _etiquetaSeccion('Datos personales'),
                   const SizedBox(height: 16),
-                  // Nombre, apellido y correo identifican al voluntario: se muestran "transparentes"
-                  // (sin caja de texto) para que quede claro que no son editables desde aquí.
                   _campoFijo(
                     etiquetaKey: 'profileNameField',
                     etiqueta: 'Nombre',
@@ -749,8 +1263,6 @@ class _VolunteerProfilePageState extends State<VolunteerProfilePage> {
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
                     maxLength: 20,
-                    // Solo números y los signos propios de un teléfono (+, guiones, paréntesis,
-                    // espacios), para poder escribir el código de país si es de otro país.
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-() ]')),
                     ],
@@ -822,7 +1334,6 @@ class _VolunteerProfilePageState extends State<VolunteerProfilePage> {
     );
   }
 
-  // Etiqueta de sección en mayúsculas, igual al estilo del sitio web
   Widget _etiquetaSeccion(String texto) {
     return Text(
       texto.toUpperCase(),
@@ -907,7 +1418,6 @@ class _VolunteerProfilePageState extends State<VolunteerProfilePage> {
     );
   }
 
-  // Campo "transparente": sin caja de texto, para dejar claro visualmente que no es editable
   Widget _campoFijo({
     required String etiquetaKey,
     required String etiqueta,
@@ -1111,8 +1621,6 @@ class _VolunteerAssignmentsPageState extends State<VolunteerAssignmentsPage>
       status.toLowerCase() == 'asignado' ||
       status.toLowerCase() == 'pendiente';
 
-  // Chip de estado con el mismo código de colores que usa el sitio web
-  // (verde = cubierto/confirmado, durazno = pendiente, coral = rechazado/cancelado)
   Widget _estadoChip(String estado) {
     final normalizado = estado.toLowerCase();
     Color fondo;
@@ -1186,7 +1694,6 @@ class _VolunteerAssignmentsPageState extends State<VolunteerAssignmentsPage>
       );
     }
     if (assignments.isEmpty) {
-      // RF-38/39 (KAN-35) Criterio 3: mensaje vacío amigable y propio de cada sección
       final emptyMessage = isTask
           ? 'Todavía no tienes tareas asignadas.\n¡Vuelve a revisar más tarde!'
           : 'Todavía no tienes turnos asignados.\n¡Vuelve a revisar más tarde!';
@@ -1240,7 +1747,6 @@ class _VolunteerAssignmentsPageState extends State<VolunteerAssignmentsPage>
           final details = isTask
               ? assignment['descripcion']?.toString() ?? ''
               : _shiftSchedule(assignment);
-          // RF-38 (KAN-35) Criterio 1: la tarea muestra su fecha de asignación
           final date = isTask ? _taskDate(assignment) : '';
 
           return Card(
@@ -1342,7 +1848,6 @@ class _VolunteerAssignmentsPageState extends State<VolunteerAssignmentsPage>
     );
   }
 
-  // RF-38 (KAN-35) Criterio 1: formatea la fecha de asignación de la tarea (ISO -> dd/MM/yyyy)
   String _taskDate(Map<String, dynamic> task) {
     final raw = task['fechaAsignacion']?.toString();
     if (raw == null || raw.isEmpty) return '';

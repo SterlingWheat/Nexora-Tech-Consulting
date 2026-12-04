@@ -18,7 +18,9 @@
             Calendario de horarios
           </RouterLink>
 
-          <RouterLink to="/voluntarios" class="nav-btn">Voluntarios</RouterLink>
+          <RouterLink v-if="puedeVerVoluntarios" to="/voluntarios" class="nav-btn">
+            Voluntarios
+          </RouterLink>
 
           <RouterLink
             v-if="authStore.rol === 'ADMINISTRADOR'"
@@ -114,6 +116,10 @@ const puedeGestionarTareas = computed(() =>
 )
 
 const puedeVerCalendario = computed(() =>
+  ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'].includes(authStore.rol)
+)
+
+const puedeVerVoluntarios = computed(() =>
   ['ADMINISTRADOR', 'TI', 'GESTOR_TAREAS'].includes(authStore.rol)
 )
 
