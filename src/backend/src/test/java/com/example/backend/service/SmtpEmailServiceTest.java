@@ -3,42 +3,49 @@ package com.example.backend.service;
 import com.example.backend.exception.SmtpEmailException;
 import com.example.backend.model.ConfiguracionSistema;
 import com.example.backend.repository.ConfiguracionRepository;
-//import jakarta.mail.AuthenticationFailedException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
 import org.springframework.mail.MailAuthenticationException;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 
-//import java.net.ConnectException;
 import java.net.SocketTimeoutException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Optional;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SmtpEmailServiceTest {
 
     private static final String SMTP_PASSWORD = "smtp-secret-for-test-only";
-    
+    private static final String BREVO_API_KEY = "xkeysib-secret-for-test-only";
+
     private ConfiguracionRepository configuracionRepository;
+    private ObjectMapper objectMapper;
     private SmtpEmailService emailService;
 
     @BeforeEach
     void setUp() {
         configuracionRepository = mock(ConfiguracionRepository.class);
-        emailService = new SmtpEmailService(configuracionRepository);
+        objectMapper = new ObjectMapper();
+        emailService = new SmtpEmailService(configuracionRepository, objectMapper, "", "");
     }
 
     private void mockConfig(String key, String value) {
@@ -60,7 +67,7 @@ class SmtpEmailServiceTest {
     @Test
     void sendsPlainTextAndHtmlThroughConfiguredTransport() throws Exception {
         setupValidConfig();
-        
+
         try (MockedConstruction<JavaMailSenderImpl> mocked = mockConstruction(JavaMailSenderImpl.class, (mock, context) -> {
             when(mock.getJavaMailProperties()).thenReturn(new Properties());
             when(mock.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
@@ -78,13 +85,12 @@ class SmtpEmailServiceTest {
 
     @Test
     void refusesToSendWhenRequiredConfigurationIsMissing() {
-        // Al no cargar setupValidConfig(), el repositorio devuelve Optional.empty()
         SmtpEmailException exception = assertThrows(
                 SmtpEmailException.class,
                 () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
 
         assertEquals(SmtpEmailException.Reason.CONFIGURATION, exception.getReason());
-        assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
+        assertFalse(exception.getMessage().contains(SMTP_PASSWORD));
     }
 
     @Test
@@ -109,7 +115,7 @@ class SmtpEmailServiceTest {
                     () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
 
             assertEquals(SmtpEmailException.Reason.AUTHENTICATION, exception.getReason());
-            assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
+            assertFalse(exception.getMessage().contains(SMTP_PASSWORD));
         }
     }
 
@@ -127,7 +133,71 @@ class SmtpEmailServiceTest {
                     () -> emailService.sendEmail("destinatario@example.com", "Asunto", null, "Texto"));
 
             assertEquals(SmtpEmailException.Reason.TIMEOUT, exception.getReason());
-            assertTrue(!exception.getMessage().contains(SMTP_PASSWORD));
+            assertFalse(exception.getMessage().contains(SMTP_PASSWORD));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sendsEmailThroughBrevoApiWhenApiKeyIsConfigured() throws Exception {
+        HttpClient mockHttpClient = mock(HttpClient.class);
+        HttpResponse<String> mockResponse = mock(HttpResponse.class);
+        when(mockResponse.statusCode()).thenReturn(201);
+        when(mockHttpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(mockResponse);
+
+        HttpClient.Builder mockBuilder = mock(HttpClient.Builder.class);
+        when(mockBuilder.connectTimeout(any())).thenReturn(mockBuilder);
+        when(mockBuilder.build()).thenReturn(mockHttpClient);
+
+        try (MockedStatic<HttpClient> mockedHttpClient = mockStatic(HttpClient.class)) {
+            mockedHttpClient.when(HttpClient::newBuilder).thenReturn(mockBuilder);
+
+            SmtpEmailService brevoService = new SmtpEmailService(
+                    configuracionRepository,
+                    objectMapper,
+                    BREVO_API_KEY,
+                    "no-reply@nexora-tech.com");
+
+            brevoService.sendEmail(
+                    "destinatario@example.com",
+                    "Recordatorio",
+                    "<p>Hola</p>",
+                    "Hola");
+
+            verify(mockHttpClient).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void reportsAuthenticationFailureFromBrevoApiWithoutExposingApiKey() throws Exception {
+        HttpClient mockHttpClient = mock(HttpClient.class);
+        HttpResponse<String> mockResponse = mock(HttpResponse.class);
+        when(mockResponse.statusCode()).thenReturn(401);
+        when(mockResponse.body()).thenReturn("Unauthorized key " + BREVO_API_KEY);
+        when(mockHttpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(mockResponse);
+
+        HttpClient.Builder mockBuilder = mock(HttpClient.Builder.class);
+        when(mockBuilder.connectTimeout(any())).thenReturn(mockBuilder);
+        when(mockBuilder.build()).thenReturn(mockHttpClient);
+
+        try (MockedStatic<HttpClient> mockedHttpClient = mockStatic(HttpClient.class)) {
+            mockedHttpClient.when(HttpClient::newBuilder).thenReturn(mockBuilder);
+
+            SmtpEmailService brevoService = new SmtpEmailService(
+                    configuracionRepository,
+                    objectMapper,
+                    BREVO_API_KEY,
+                    "no-reply@nexora-tech.com");
+
+            SmtpEmailException exception = assertThrows(
+                    SmtpEmailException.class,
+                    () -> brevoService.sendEmail("destinatario@example.com", "Recordatorio", null, "Hola"));
+
+            assertEquals(SmtpEmailException.Reason.AUTHENTICATION, exception.getReason());
+            assertFalse(exception.getMessage().contains(BREVO_API_KEY));
         }
     }
 }
