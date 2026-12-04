@@ -475,9 +475,8 @@ class _VolunteerHomePageState extends State<VolunteerHomePage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(switch (_selectedPage) {
-          0 => 'Mis asignaciones',
-          1 => 'Mis horarios',
-          2 => 'Notificaciones',
+          0 => 'Mis horarios',
+          1 => 'Notificaciones',
           _ => 'Mi perfil',
         }),
         actions: [
@@ -491,16 +490,11 @@ class _VolunteerHomePageState extends State<VolunteerHomePage> {
       body: IndexedStack(
         index: _selectedPage,
         children: [
-          VolunteerAssignmentsPage(
-            email: widget.email,
-            role: widget.role,
-            token: widget.token,
-          ),
-          if (_selectedPage == 1)
+          if (_selectedPage == 0)
             VolunteerSchedulesPage(token: widget.token)
           else
             const SizedBox.shrink(),
-          if (_selectedPage == 2)
+          if (_selectedPage == 1)
             NotificationsCenterPage(token: widget.token)
           else
             const SizedBox.shrink(),
@@ -516,11 +510,6 @@ class _VolunteerHomePageState extends State<VolunteerHomePage> {
           setState(() => _selectedPage = index);
         },
         destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'Asignaciones',
-          ),
           NavigationDestination(
             icon: Icon(Icons.schedule_outlined),
             selectedIcon: Icon(Icons.schedule),
@@ -1530,7 +1519,10 @@ class _VolunteerAssignmentsPageState extends State<VolunteerAssignmentsPage>
 
       for (final response in responses) {
         if (response.statusCode != 200) {
-          throw Exception('No se pudieron cargar tus asignaciones.');
+          final bodyText = utf8.decode(response.bodyBytes).trim();
+          throw Exception(
+            'Error ${response.statusCode}: ${bodyText.isEmpty ? 'No se pudieron cargar tus asignaciones.' : bodyText}',
+          );
         }
       }
 
